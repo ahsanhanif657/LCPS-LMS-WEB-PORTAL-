@@ -137,6 +137,7 @@ try {
     );
 } finally {
   rmSync('tests/.generated-ui.mjs', { force: true });
+  rmSync('tests/.generated-ui.css', { force: true });
   rmSync('tests/.generated.mjs', { force: true });
   rmSync('tests/.generated-local-storage.mjs', { force: true });
   rmSync('tests/.generated-storage-config.mjs', { force: true });

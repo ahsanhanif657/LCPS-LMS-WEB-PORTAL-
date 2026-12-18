@@ -1,6 +1,6 @@
 'use client';
 import { useState, useEffect, type InputHTMLAttributes } from 'react';
-import { ArrowRight, BookOpen, Building2, Eye, EyeOff, ShieldCheck, Sparkles } from 'lucide-react';
+import { CircleUserRound, Eye, EyeOff, GraduationCap, LogIn, ShieldCheck } from 'lucide-react';
 export async function authRequest(body: Record<string, string>) {
   const r = await fetch('/api/auth', {
     method: 'POST',
@@ -49,9 +49,14 @@ export function LoginForm({ error, onLogin }: { error: string; onLogin: () => Pr
   };
   return (
     <main className="login-page auth-page login-screen">
-      <a className="glass-college-logo" href="/" aria-label="LCPS home">
-        <img src="/lcps-logo-login.png" alt="Lahore College of Pharmaceutical Sciences" />
-      </a>
+      <header className="login-topbar">
+        <a className="glass-college-logo" href="/" aria-label="LCPS home">
+          <img src="/lcps-logo-login.png" alt="Lahore College of Pharmaceutical Sciences" />
+        </a>
+        <p className="login-motto">
+          Learn <span>·</span> Excel <span>·</span> Grow
+        </p>
+      </header>
       <section
         className={'auth-card ' + (mode === 'signup' ? 'is-signup' : '')}
         aria-label="LCPS account access"
@@ -78,11 +83,14 @@ export function LoginForm({ error, onLogin }: { error: string; onLogin: () => Pr
                 }
               }}
             >
+              <span className="login-profile-mark" aria-hidden="true">
+                <CircleUserRound size={34} strokeWidth={1.6} />
+              </span>
               <div className="auth-kicker">
                 <span /> ACADEMIC PORTAL
               </div>
               <h1>Login</h1>
-              <p className="auth-description">Welcome back please login to your account</p>
+              <p className="auth-description">Welcome back! Please log in to your account.</p>
               <label className="field">
                 <span>Username</span>
                 <input
@@ -124,6 +132,7 @@ export function LoginForm({ error, onLogin }: { error: string; onLogin: () => Pr
                 </p>
               )}
               <button className="btn primary full auth-submit" disabled={busy}>
+                <LogIn size={19} aria-hidden="true" />
                 {busy ? 'Signing in…' : 'Login'}
               </button>
               <p className="auth-footnote">
@@ -177,18 +186,25 @@ export function LoginForm({ error, onLogin }: { error: string; onLogin: () => Pr
         </div>
         <aside className="auth-promo campus-promo" aria-label="LCPS campus">
           <div className="campus-caption">
-            <span className="campus-kicker">YOUR ACADEMIC JOURNEY, CONNECTED</span>
-            <h2>Lahore College of Pharmaceutical Sciences</h2>
-            <p>Explore pharmaceutical sciences, computing and technology—all in one place.</p>
-            <div className="campus-values" aria-label="Learn, create, lead">
-              <span>Learn</span>
-              <span>Create</span>
-              <span>Lead</span>
-            </div>
+            <span className="campus-kicker">
+              <GraduationCap size={17} aria-hidden="true" />
+              LCPS LMS Portal
+            </span>
+            <h2>
+              <span>Lahore College of</span>
+              <strong>Pharmaceutical Sciences</strong>
+            </h2>
+            <p>Explore your academic journey with ease.</p>
           </div>
         </aside>
       </section>
-      <small className="powered-login">Powered by A &amp; U</small>
+      <footer className="login-footer">
+        <span className="login-trust">
+          <ShieldCheck size={17} aria-hidden="true" />
+          Secure &amp; Trusted LMS Platform
+        </span>
+        <small className="powered-login">Powered by LCPS <span>·</span> Version 1.0</small>
+      </footer>
     </main>
   );
 }

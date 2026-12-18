@@ -817,7 +817,7 @@ export async function save(c: Context, t: string, input: Row) {
       'Explain the correction to this published result (at least 5 characters).',
       400,
     );
-  const extra = [];
+  const extra: ReturnType<typeof stmt>[] = [];
   if (t === 'users') {
     assert(
       /^[a-zA-Z0-9_.-]{3,60}$/.test(r.username),
