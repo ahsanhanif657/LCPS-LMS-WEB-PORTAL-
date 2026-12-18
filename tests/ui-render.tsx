@@ -220,6 +220,15 @@ const header = register.match(/<thead>(.*?)<\/thead>/s)![1];
 assert.equal((header.match(/<th>/g) || []).length, 6);
 assert.equal((header.match(/S.No./g) || []).length, 1);
 assert(register.includes('Remarks (Late)'));
+assert(register.includes('type="checkbox"'));
+assert(register.includes('aria-label="Absent:'));
+assert(register.includes('Mark all present'));
+assert(register.includes('Clear absentees / reset to present'));
+assert(register.includes('aria-label="Filter students by attendance"'));
+assert(register.includes('attendance-status-indicator status-present">Present'));
+const enrolledStudentId = data.enrollments.find(
+  (enrollment) => enrollment.offeringId === 'off-mobile' && enrollment.active,
+)!.studentId;
 const submittedAttendance = renderToStaticMarkup(
   <AttendanceWorkflow
     data={{
@@ -227,10 +236,10 @@ const submittedAttendance = renderToStaticMarkup(
       attendance: [
         {
           offeringId: 'off-mobile',
-          studentId: 'student',
+          studentId: enrolledStudentId,
           date: new Date().toISOString().slice(0, 10),
-          status: 'Present',
-          remarks: null,
+          status: 'Late',
+          remarks: 'Bus arrived late',
         },
       ],
     }}
@@ -242,8 +251,11 @@ const submittedAttendance = renderToStaticMarkup(
 );
 assert(submittedAttendance.includes('already been submitted and is read-only'));
 assert(submittedAttendance.includes('disabled=""'));
+assert(submittedAttendance.includes('Not recorded'));
+assert(submittedAttendance.includes('late-count">1</strong>'));
+assert(submittedAttendance.includes('value="Bus arrived late"'));
 console.log(
-  'PASS direct faculty marking, HOD own-class entry, explicit denied-access message, six-column attendance register',
+  'PASS default-present attendance controls, bulk actions, exact historical hydration, permissions and six-column register',
 );
 
 const { clientRowId } = await import('../lib/lms/client-id');

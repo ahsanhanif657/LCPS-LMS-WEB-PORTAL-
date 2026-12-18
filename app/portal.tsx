@@ -1025,7 +1025,8 @@ export default function Portal() {
             dashboardOfferingIds.has(item.offeringId) &&
             Date.parse(item.closesAt) > Date.now() &&
             !d.attempts.some(
-              (attempt) => attempt.quizId === item.id && attempt.studentId === u.id && attempt.submittedAt,
+              (attempt) =>
+                attempt.quizId === item.id && attempt.studentId === u.id && attempt.submittedAt,
             ),
         )
         .sort((a, b) => a.closesAt.localeCompare(b.closesAt))
@@ -1230,10 +1231,17 @@ export default function Portal() {
                           key={item.id}
                           onClick={() => setDetail({ entity: 'assignments', record: item })}
                         >
-                          <span className="role-task-icon assignment"><ClipboardList size={17} /></span>
+                          <span className="role-task-icon assignment">
+                            <ClipboardList size={17} />
+                          </span>
                           <span className="role-task-copy">
                             <strong>{item.title}</strong>
-                            <small>{label('subjects', d.offerings.find((o) => o.id === item.offeringId)?.subjectId)}</small>
+                            <small>
+                              {label(
+                                'subjects',
+                                d.offerings.find((o) => o.id === item.offeringId)?.subjectId,
+                              )}
+                            </small>
                           </span>
                           <span className="role-task-date">Due {date(item.dueDate)}</span>
                         </button>
@@ -1259,10 +1267,17 @@ export default function Portal() {
                           key={item.id}
                           onClick={() => setDetail({ entity: 'quizzes', record: item })}
                         >
-                          <span className="role-task-icon quiz"><FileText size={17} /></span>
+                          <span className="role-task-icon quiz">
+                            <FileText size={17} />
+                          </span>
                           <span className="role-task-copy">
                             <strong>{item.title}</strong>
-                            <small>{label('subjects', d.offerings.find((o) => o.id === item.offeringId)?.subjectId)}</small>
+                            <small>
+                              {label(
+                                'subjects',
+                                d.offerings.find((o) => o.id === item.offeringId)?.subjectId,
+                              )}
+                            </small>
                           </span>
                           <span className="role-task-date">Closes {date(item.closesAt)}</span>
                         </button>
@@ -1286,13 +1301,29 @@ export default function Portal() {
                     </div>
                     {teacherAssignmentsToday.length ? (
                       teacherAssignmentsToday.slice(0, 4).map((item) => (
-                        <button className="role-task-row" key={item.id} onClick={() => setDetail({ entity: 'assignments', record: item })}>
-                          <span className="role-task-icon assignment"><ClipboardList size={17} /></span>
-                          <span className="role-task-copy"><strong>{item.title}</strong><small>{label('subjects', d.offerings.find((o) => o.id === item.offeringId)?.subjectId)}</small></span>
+                        <button
+                          className="role-task-row"
+                          key={item.id}
+                          onClick={() => setDetail({ entity: 'assignments', record: item })}
+                        >
+                          <span className="role-task-icon assignment">
+                            <ClipboardList size={17} />
+                          </span>
+                          <span className="role-task-copy">
+                            <strong>{item.title}</strong>
+                            <small>
+                              {label(
+                                'subjects',
+                                d.offerings.find((o) => o.id === item.offeringId)?.subjectId,
+                              )}
+                            </small>
+                          </span>
                           <span className="role-task-date">Due today</span>
                         </button>
                       ))
-                    ) : <p className="role-dashboard-empty">No assignment deadlines today.</p>}
+                    ) : (
+                      <p className="role-dashboard-empty">No assignment deadlines today.</p>
+                    )}
                   </section>
                   <section className="panel role-dashboard-panel">
                     <div className="role-dashboard-panel-head">
@@ -1306,13 +1337,29 @@ export default function Portal() {
                     </div>
                     {teacherQuizzesToday.length ? (
                       teacherQuizzesToday.slice(0, 4).map((item) => (
-                        <button className="role-task-row" key={item.id} onClick={() => setDetail({ entity: 'quizzes', record: item })}>
-                          <span className="role-task-icon quiz"><FileText size={17} /></span>
-                          <span className="role-task-copy"><strong>{item.title}</strong><small>{label('subjects', d.offerings.find((o) => o.id === item.offeringId)?.subjectId)}</small></span>
+                        <button
+                          className="role-task-row"
+                          key={item.id}
+                          onClick={() => setDetail({ entity: 'quizzes', record: item })}
+                        >
+                          <span className="role-task-icon quiz">
+                            <FileText size={17} />
+                          </span>
+                          <span className="role-task-copy">
+                            <strong>{item.title}</strong>
+                            <small>
+                              {label(
+                                'subjects',
+                                d.offerings.find((o) => o.id === item.offeringId)?.subjectId,
+                              )}
+                            </small>
+                          </span>
                           <span className="role-task-date">Closes today</span>
                         </button>
                       ))
-                    ) : <p className="role-dashboard-empty">No quiz deadlines today.</p>}
+                    ) : (
+                      <p className="role-dashboard-empty">No quiz deadlines today.</p>
+                    )}
                   </section>
                 </div>
               )}
@@ -1325,7 +1372,11 @@ export default function Portal() {
                       <h2>Subject attendance</h2>
                       <p>Recent attendance by subject</p>
                     </div>
-                    <button className="text-btn" onClick={() => navigate('attendance')} aria-label="View attendance">
+                    <button
+                      className="text-btn"
+                      onClick={() => navigate('attendance')}
+                      aria-label="View attendance"
+                    >
                       <ArrowUpRight size={16} />
                     </button>
                   </div>
@@ -1338,7 +1389,9 @@ export default function Portal() {
                       <div className="role-attendance-row" key={offering.id}>
                         <div className="role-attendance-label">
                           <strong>{label('subjects', offering.subjectId)}</strong>
-                          <span>{percent == null ? 'No records yet' : `${percent}% attendance`}</span>
+                          <span>
+                            {percent == null ? 'No records yet' : `${percent}% attendance`}
+                          </span>
                         </div>
                         <div className="role-attendance-track" aria-hidden="true">
                           <span style={{ width: `${percent ?? 0}%` }} />
@@ -1359,29 +1412,46 @@ export default function Portal() {
                     </div>
                     <CheckCheck size={18} />
                   </div>
-                  {todaysClasses.length ? todaysClasses.slice(0, 4).map((item) => {
-                    const total = d.enrollments.filter((enrollment) => enrollment.offeringId === item.offeringId).length;
-                    const marked = todaysAttendance.filter((record) => record.offeringId === item.offeringId).length;
-                    const complete = total > 0 && marked >= total;
-                    return (
-                      <div className="role-mark-row" key={item.id}>
-                        <div className="role-task-copy">
-                          <strong>{label('subjects', d.offerings.find((o) => o.id === item.offeringId)?.subjectId)}</strong>
-                          <small>{complete ? `${marked} students marked` : `${marked}/${total} marked`}</small>
+                  {todaysClasses.length ? (
+                    todaysClasses.slice(0, 4).map((item) => {
+                      const total = d.enrollments.filter(
+                        (enrollment) => enrollment.offeringId === item.offeringId,
+                      ).length;
+                      const marked = todaysAttendance.filter(
+                        (record) => record.offeringId === item.offeringId,
+                      ).length;
+                      const complete = total > 0 && marked >= total;
+                      return (
+                        <div className="role-mark-row" key={item.id}>
+                          <div className="role-task-copy">
+                            <strong>
+                              {label(
+                                'subjects',
+                                d.offerings.find((o) => o.id === item.offeringId)?.subjectId,
+                              )}
+                            </strong>
+                            <small>
+                              {complete ? `${marked} students marked` : `${marked}/${total} marked`}
+                            </small>
+                          </div>
+                          <button
+                            className={
+                              complete ? 'role-status-complete' : 'btn primary role-mark-button'
+                            }
+                            disabled={complete}
+                            onClick={() => {
+                              setAttendanceMarkingOffering(item.offeringId);
+                              navigate('attendance');
+                            }}
+                          >
+                            {complete ? 'Complete' : 'Mark now'}
+                          </button>
                         </div>
-                        <button
-                          className={complete ? 'role-status-complete' : 'btn primary role-mark-button'}
-                          disabled={complete}
-                          onClick={() => {
-                            setAttendanceMarkingOffering(item.offeringId);
-                            navigate('attendance');
-                          }}
-                        >
-                          {complete ? 'Complete' : 'Mark now'}
-                        </button>
-                      </div>
-                    );
-                  }) : <p className="role-dashboard-empty">No classes need attendance today.</p>}
+                      );
+                    })
+                  ) : (
+                    <p className="role-dashboard-empty">No classes need attendance today.</p>
+                  )}
                 </section>
               )}
               <section className="panel role-dashboard-panel role-announcements-panel">
@@ -1399,12 +1469,23 @@ export default function Portal() {
                   .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
                   .slice(0, 3)
                   .map((item) => (
-                    <button className="role-notice-row" key={item.id} onClick={() => setDetail({ entity: 'announcements', record: item })}>
+                    <button
+                      className="role-notice-row"
+                      key={item.id}
+                      onClick={() => setDetail({ entity: 'announcements', record: item })}
+                    >
                       <span className="role-notice-dot" />
-                      <span className="role-task-copy"><strong>{item.title}</strong><small>{label('users', item.authorId)} · {date(item.createdAt)}</small></span>
+                      <span className="role-task-copy">
+                        <strong>{item.title}</strong>
+                        <small>
+                          {label('users', item.authorId)} · {date(item.createdAt)}
+                        </small>
+                      </span>
                     </button>
                   ))}
-                {!d.announcements.length && <p className="role-dashboard-empty">No new announcements.</p>}
+                {!d.announcements.length && (
+                  <p className="role-dashboard-empty">No new announcements.</p>
+                )}
               </section>
             </aside>
           </div>
@@ -3289,6 +3370,7 @@ export function AttendanceWorkflow({
   const [offeringId, setOfferingId] = useState(() => fixedOfferingId || options[0]?.id || ''),
     [date, setDate] = useState(() => new Date().toISOString().slice(0, 10)),
     [marks, setMarks] = useState<Record<string, string>>({}),
+    [marksSessionKey, setMarksSessionKey] = useState(''),
     [remarks, setRemarks] = useState<Record<string, string>>({}),
     [reason, setReason] = useState(''),
     [rosterSearch, setRosterSearch] = useState(''),
@@ -3309,50 +3391,72 @@ export function AttendanceWorkflow({
   const existing = offering
     ? data.attendance.filter((a) => a.offeringId === offering.id && a.date === date)
     : [];
+  const sessionKey = `${offering?.id || ''}:${date}:${rosterKey}`;
+  const existingByStudent = new Map(existing.map((record) => [record.studentId, record]));
+  const statusFor = (studentId: string) => {
+    if (marksSessionKey === sessionKey) return marks[studentId] || '';
+    const saved = existingByStudent.get(studentId);
+    return saved ? saved.status : existing.length ? '' : 'Present';
+  };
+  const remarksFor = (studentId: string) =>
+    marksSessionKey === sessionKey
+      ? remarks[studentId] || ''
+      : existingByStudent.get(studentId)?.remarks || '';
   const corrections = roster.filter((s) => {
-    const old = existing.find((a) => a.studentId === s.id);
+    const old = existingByStudent.get(s.id);
+    const status = statusFor(s.id);
     return (
       old &&
-      marks[s.id] &&
-      (old.status !== marks[s.id] ||
-        (old.remarks || '') !== (marks[s.id] === 'Late' ? remarks[s.id] || '' : ''))
+      status &&
+      (old.status !== status || (old.remarks || '') !== (status === 'Late' ? remarksFor(s.id) : ''))
     );
   });
   const canSubmit = existing.length ? canCorrect : canRecord;
   const counts = Object.fromEntries(
     ['Present', 'Absent', 'Late', 'Excused'].map((status) => [
       status,
-      roster.filter((s) => marks[s.id] === status).length,
+      roster.filter((s) => statusFor(s.id) === status).length,
     ]),
   );
+  const unrecordedCount = roster.filter((student) => !statusFor(student.id)).length;
   const visibleRoster = roster.filter((student) => {
     const search = rosterSearch.trim().toLowerCase();
     return (
       (!search || `${student.name} ${student.identifier || ''}`.toLowerCase().includes(search)) &&
-      (rosterStatusFilter === 'all' || (marks[student.id] || 'Present') === rosterStatusFilter)
+      (rosterStatusFilter === 'all' || statusFor(student.id) === rosterStatusFilter)
     );
   });
   useEffect(() => {
-    const current = offering
-      ? data.attendance.filter((a) => a.offeringId === offering.id && a.date === date)
-      : [];
+    const current = existing;
+    const savedByStudent = new Map(current.map((record) => [record.studentId, record]));
     setMarks(
       Object.fromEntries(
         roster.map((s) => {
-          const status = current.find((a) => a.studentId === s.id)?.status;
-          return [
-            s.id,
-            ['Present', 'Absent', 'Late', 'Excused'].includes(status) ? status : 'Present',
-          ];
+          const saved = savedByStudent.get(s.id);
+          return [s.id, saved?.status || (current.length ? '' : 'Present')];
         }),
       ),
     );
+    setMarksSessionKey(sessionKey);
     setRemarks(Object.fromEntries(current.map((a) => [a.studentId, a.remarks || ''])));
     setPreview(false);
     setSubmitted(current.length > 0 && !canCorrect);
     setReason('');
     setError('');
-  }, [offeringId, date, rosterKey, canCorrect]);
+  }, [sessionKey, canCorrect]);
+  const setStudentStatus = (studentId: string, status: string) => {
+    setMarksSessionKey(sessionKey);
+    setMarks((previous) => ({ ...previous, [studentId]: status }));
+    setPreview(false);
+    setSubmitted(false);
+  };
+  const markAllPresent = () => {
+    setMarksSessionKey(sessionKey);
+    setMarks(Object.fromEntries(roster.map((student) => [student.id, 'Present'])));
+    setRemarks({});
+    setPreview(false);
+    setSubmitted(false);
+  };
   if (!options.length)
     return (
       <p className="panel directory-empty">
@@ -3369,9 +3473,9 @@ export function AttendanceWorkflow({
             : 'Record attendance'}
       </h2>
       <p className="attendance-workflow-hint">
-        Select a subject and class date, mark every enrolled student, then review and submit the
-        report. Choose Present, Absent or Late. Remarks are enabled for Late. Historical excused
-        records remain unchanged until explicitly corrected.
+        Choose a subject and date. Everyone starts as present; select absentees and mark late
+        arrivals only. Add a remark for each late arrival, then review before submitting. Previously
+        saved attendance is loaded as recorded.
       </p>
       <div className="form-grid">
         {!fixedOfferingId && (
@@ -3468,23 +3572,43 @@ export function AttendanceWorkflow({
                 <option value="Excused">Excused</option>
               </select>
             </label>
-            <button
-              className="btn attendance-mark-all"
-              type="button"
-              disabled={!canSubmit || submitted || !roster.length}
-              onClick={() => {
-                setMarks(Object.fromEntries(roster.map((student) => [student.id, 'Present'])));
-                setRemarks({});
-                setPreview(false);
-                setSubmitted(false);
-              }}
-            >
-              <CheckCheck size={16} /> Mark all present
-            </button>
+            <div className="attendance-bulk-actions">
+              <button
+                className="btn attendance-mark-all"
+                type="button"
+                disabled={!canSubmit || submitted || !roster.length}
+                onClick={markAllPresent}
+              >
+                <CheckCheck size={16} /> Mark all present
+              </button>
+              <button
+                className="btn attendance-clear-absent"
+                type="button"
+                disabled={!canSubmit || submitted || !counts.Absent}
+                onClick={() => {
+                  setMarksSessionKey(sessionKey);
+                  setMarks(
+                    Object.fromEntries(
+                      roster.map((student) => [
+                        student.id,
+                        statusFor(student.id) === 'Absent' ? 'Present' : statusFor(student.id),
+                      ]),
+                    ),
+                  );
+                  setPreview(false);
+                  setSubmitted(false);
+                }}
+              >
+                Clear absentees / reset to present
+              </button>
+            </div>
           </div>
-          <p className="attendance-mark-legend" aria-label="Status key">
-            <span>P</span> Present <span>A</span> Absent <span>L</span> Late
-          </p>
+          {unrecordedCount > 0 && (
+            <p className="notice" role="status">
+              {unrecordedCount} enrolled {unrecordedCount === 1 ? 'student has' : 'students have'}{' '}
+              no saved record for this date. Set a status before submitting.
+            </p>
+          )}
         </>
       )}
       <div className="table-scroll attendance-register">
@@ -3500,87 +3624,101 @@ export function AttendanceWorkflow({
             </tr>
           </thead>
           <tbody>
-            {visibleRoster.map((s, index) => (
-              <tr key={s.id}>
-                <td className="register-number">{index + 1}</td>
-                <td className="register-photo">
-                  <UserPhoto user={s} />
-                </td>
-                <td className="register-roll">{s.identifier || '—'}</td>
-                <td className="register-name">{s.name}</td>
-                <td className="register-status" data-label="Attendance">
-                  <select
-                    disabled={!canSubmit || submitted}
-                    className={
-                      'attendance-status desktop-attendance-status status-' +
-                      (marks[s.id] || 'Present').toLowerCase()
-                    }
-                    aria-label={'Attendance for ' + s.name}
-                    value={marks[s.id] || 'Present'}
-                    onChange={(event) => {
-                      setMarks((previous) => ({ ...previous, [s.id]: event.target.value }));
-                      setPreview(false);
-                      setSubmitted(false);
-                    }}
-                  >
-                    <option value="Present">Present</option>
-                    <option value="Absent">Absent</option>
-                    <option value="Late">Late</option>
-                    {marks[s.id] === 'Excused' && (
-                      <option value="Excused" disabled>
-                        Historical excused
-                      </option>
-                    )}
-                  </select>
-                  <div
-                    className="attendance-mark-choices mobile-attendance-choices"
-                    role="group"
-                    aria-label={'Attendance for ' + s.name}
-                  >
-                    {(['Present', 'Absent', 'Late'] as const).map((status) => (
+            {visibleRoster.map((s) => {
+              const status = statusFor(s.id);
+              return (
+                <tr key={s.id}>
+                  <td className="register-number">{roster.indexOf(s) + 1}</td>
+                  <td className="register-photo">
+                    <UserPhoto user={s} />
+                  </td>
+                  <td className="register-roll">{s.identifier || '—'}</td>
+                  <td className="register-name">{s.name}</td>
+                  <td className="register-status" data-label="Attendance">
+                    <div className="attendance-status-controls">
+                      <label className="attendance-absent-toggle">
+                        <input
+                          type="checkbox"
+                          checked={status === 'Absent'}
+                          disabled={!canSubmit || submitted}
+                          aria-label={`Absent: ${s.name}`}
+                          onChange={(event) =>
+                            setStudentStatus(
+                              s.id,
+                              event.currentTarget.checked ? 'Absent' : 'Present',
+                            )
+                          }
+                        />
+                        <span>Absent</span>
+                      </label>
                       <button
                         className={
-                          'attendance-mark-choice ' +
-                          status.toLowerCase() +
-                          (marks[s.id] === status ? ' selected' : '')
+                          'attendance-late-toggle' + (status === 'Late' ? ' selected' : '')
                         }
-                        key={status}
                         type="button"
                         disabled={!canSubmit || submitted}
-                        aria-pressed={marks[s.id] === status}
-                        aria-label={`Mark ${s.name} ${status.toLowerCase()}`}
-                        title={status}
-                        onClick={() => {
-                          setMarks((previous) => ({ ...previous, [s.id]: status }));
+                        aria-pressed={status === 'Late'}
+                        onClick={() =>
+                          setStudentStatus(s.id, status === 'Late' ? 'Present' : 'Late')
+                        }
+                      >
+                        Late
+                      </button>
+                      {status === 'Present' && (
+                        <span className="attendance-status-indicator status-present">Present</span>
+                      )}
+                      {status === 'Absent' && (
+                        <span className="attendance-status-indicator status-absent">Absent</span>
+                      )}
+                      {status === 'Excused' && (
+                        <>
+                          <span className="badge">Excused · historical</span>
+                          <button
+                            className="attendance-set-present"
+                            type="button"
+                            disabled={!canSubmit || submitted}
+                            onClick={() => setStudentStatus(s.id, 'Present')}
+                          >
+                            Mark present
+                          </button>
+                        </>
+                      )}
+                      {!status && (
+                        <>
+                          <span className="badge">Not recorded</span>
+                          <button
+                            className="attendance-set-present"
+                            type="button"
+                            disabled={!canSubmit || submitted}
+                            onClick={() => setStudentStatus(s.id, 'Present')}
+                          >
+                            Mark present
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </td>
+                  <td className="register-remarks" data-label="Remarks (Late)">
+                    {status === 'Late' ? (
+                      <input
+                        aria-label={'Late remarks for ' + s.name}
+                        disabled={!canSubmit || submitted}
+                        maxLength={1000}
+                        value={remarksFor(s.id)}
+                        onChange={(e) => {
+                          setRemarks((prev) => ({ ...prev, [s.id]: e.target.value }));
                           setPreview(false);
                           setSubmitted(false);
                         }}
-                      >
-                        <span className="status-short">{status[0]}</span>
-                        <span className="status-full">{status}</span>
-                      </button>
-                    ))}
-                    {marks[s.id] === 'Excused' && <span className="badge">Excused · historical</span>}
-                  </div>
-                </td>
-                {marks[s.id] === 'Late' && (
-                  <td className="register-remarks" data-label="Remarks (Late)">
-                    <input
-                      aria-label={'Late remarks for ' + s.name}
-                      disabled={!canSubmit || submitted || marks[s.id] !== 'Late'}
-                      maxLength={1000}
-                      value={marks[s.id] === 'Late' ? remarks[s.id] || '' : ''}
-                      onChange={(e) => {
-                        setRemarks((prev) => ({ ...prev, [s.id]: e.target.value }));
-                        setPreview(false);
-                        setSubmitted(false);
-                      }}
-                      placeholder="Reason for arriving late"
-                    />
+                        placeholder="Reason for arriving late"
+                      />
+                    ) : (
+                      <span className="muted">—</span>
+                    )}
                   </td>
-                )}
-              </tr>
-            ))}
+                </tr>
+              );
+            })}
           </tbody>
         </table>
         {!roster.length && (
@@ -3614,7 +3752,7 @@ export function AttendanceWorkflow({
         <div className="attendance-primary-action">
           <button
             className="btn primary"
-            disabled={!roster.length || !canSubmit || submitted}
+            disabled={!roster.length || !canSubmit || submitted || unrecordedCount > 0}
             onClick={() => {
               setError('');
               setPreview(true);
@@ -3667,8 +3805,10 @@ export function AttendanceWorkflow({
                     </td>
                     <td data-label="Roll number">{s.identifier || '—'}</td>
                     <td data-label="Student">{s.name}</td>
-                    <td data-label="Attendance">{marks[s.id] || 'Present'}</td>
-                    <td data-label="Remarks">{marks[s.id] === 'Late' ? remarks[s.id] || '—' : '—'}</td>
+                    <td data-label="Attendance">{statusFor(s.id) || 'Not recorded'}</td>
+                    <td data-label="Remarks">
+                      {statusFor(s.id) === 'Late' ? remarksFor(s.id) || '—' : '—'}
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -3676,42 +3816,42 @@ export function AttendanceWorkflow({
           </div>
           {!submitted && (
             <div className="attendance-primary-action">
-            <button
-              className="btn primary"
-              disabled={saving || (corrections.length > 0 && reason.trim().length < 5)}
-              onClick={async () => {
-                if (saving) return;
-                setSaving(true);
-                setError('');
-                try {
-                  await run(
-                    {
-                      action: 'attendanceSubmit',
-                      offeringId: offering.id,
-                      date,
-                      reason,
-                      records: roster.map((s) => ({
-                        studentId: s.id,
-                        status: marks[s.id] || 'Present',
-                        remarks: marks[s.id] === 'Late' ? remarks[s.id] || '' : '',
-                      })),
-                    },
-                    'Attendance report submitted and records updated',
-                  );
-                  setSubmitted(true);
-                } catch (e) {
-                  setError((e as Error).message);
-                } finally {
-                  setSaving(false);
-                }
-              }}
-            >
-              {saving
-                ? 'Saving attendance…'
-                : existing.length
-                  ? 'Save attendance correction'
-                  : 'Submit attendance'}
-            </button>
+              <button
+                className="btn primary"
+                disabled={saving || (corrections.length > 0 && reason.trim().length < 5)}
+                onClick={async () => {
+                  if (saving) return;
+                  setSaving(true);
+                  setError('');
+                  try {
+                    await run(
+                      {
+                        action: 'attendanceSubmit',
+                        offeringId: offering.id,
+                        date,
+                        reason,
+                        records: roster.map((s) => ({
+                          studentId: s.id,
+                          status: statusFor(s.id),
+                          remarks: statusFor(s.id) === 'Late' ? remarksFor(s.id) : '',
+                        })),
+                      },
+                      'Attendance report submitted and records updated',
+                    );
+                    setSubmitted(true);
+                  } catch (e) {
+                    setError((e as Error).message);
+                  } finally {
+                    setSaving(false);
+                  }
+                }}
+              >
+                {saving
+                  ? 'Saving attendance…'
+                  : existing.length
+                    ? 'Save attendance correction'
+                    : 'Submit attendance'}
+              </button>
             </div>
           )}
           {submitted && (
@@ -3776,7 +3916,9 @@ function EntityForm({
     [error, setError] = useState(''),
     [saving, setSaving] = useState(false),
     [fileName, setFileName] = useState('');
-  const [manualIdentifier, setManualIdentifier] = useState(() => Boolean(record.id || record.identifier));
+  const [manualIdentifier, setManualIdentifier] = useState(() =>
+    Boolean(record.id || record.identifier),
+  );
   const [serverSuggestedIdentifier, setServerSuggestedIdentifier] = useState('');
   const localIdentifier = entity === 'users' ? suggestUserIdentifier(v, d) : '';
   const automaticIdentifier = serverSuggestedIdentifier || localIdentifier;
@@ -4239,9 +4381,7 @@ function EntityForm({
                     onChange={(e) => {
                       const value = e.target.value;
                       if (entity === 'users' && f.key === 'identifier' && !record.id)
-                        setManualIdentifier(
-                          !!value.trim() && value.trim() !== automaticIdentifier,
-                        );
+                        setManualIdentifier(!!value.trim() && value.trim() !== automaticIdentifier);
                       set(f.key, value);
                     }}
                   />
