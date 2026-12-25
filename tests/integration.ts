@@ -1406,9 +1406,9 @@ await test('Office, spreadsheet, CSV and ZIP attachments upload with safe previe
   const legacyNames = [
     ['line\rbreak\nX-Evil: yes.docx', 'line_break_X-Evil: yes.docx'],
     ['double"quote.docx', 'double_quote.docx'],
-    ["single'quote.docx", "single'quote.docx"],
-    ['..\\folder/name.docx', '.._folder/name.docx'],
-    ['資料📘.docx', '__.docx'],
+    ["single'quote.docx", 'single_quote.docx'],
+    ['..\\folder/name.docx', '.._folder_name.docx'],
+    ['資料📘.docx', '____.docx'],
     ['x'.repeat(10000) + '.docx', 'x'.repeat(10000) + '.docx'],
     ['', '.docx'],
   ];
@@ -1418,7 +1418,13 @@ await test('Office, spreadsheet, CSV and ZIP attachments upload with safe previe
       params: Promise.resolve({ id: ids[0] }),
     });
     const disposition = response.headers.get('Content-Disposition') || '';
-    assert.equal(disposition, `attachment; filename="${expected}"; filename*=UTF-8''${encodeURIComponent(name === '' ? 'download' : name.replace(/[\r\n\\/"\x00-\x1f\x7f]/g, '_').trim().slice(0, 180)).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)}`);
+    const wellFormedName = name.replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, '\uFFFD').normalize('NFC');
+    const safeName = (wellFormedName === '' ? 'download' : wellFormedName.replace(/[\r\n\\/"\x00-\x1f\x7f]/g, '_').trim().slice(0, 180)) || 'download';
+    const encodedName = Array.from(new TextEncoder().encode(safeName), (byte) => {
+      const char = String.fromCharCode(byte);
+      return /[A-Za-z0-9!#$&+.^_`|~-]/.test(char) ? char : `%${byte.toString(16).toUpperCase().padStart(2, '0')}`;
+    }).join('');
+    assert.equal(disposition, `attachment; filename="${expected}"; filename*=UTF-8''${encodedName}`);
     assert.equal(response.headers.get('X-Evil'), null);
   }
   await stmt('UPDATE files SET name=? WHERE id=?', ['reference.docx', ids[0]]).run();

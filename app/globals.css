@@ -503,6 +503,40 @@ svg {
   grid-template-columns: minmax(0, 1fr) 295px;
   gap: 25px;
 }
+.admin-dashboard { display:grid; gap:20px; color:#12221c; }
+.admin-welcome { display:flex; align-items:end; justify-content:space-between; gap:18px; padding:2px 0 4px; }
+.admin-welcome .eyebrow { color:#168267; font-size:10px; font-weight:750; letter-spacing:1.8px; }
+.admin-welcome h1 { margin:9px 0 5px; font-size:27px; letter-spacing:-.7px; }
+.admin-welcome p,.admin-panel-head p { margin:0; color:#718078; font-size:12px; }
+.admin-stats { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:15px; }
+.admin-stat,.admin-panel { background:#fff; border:1px solid #e2ebe5; border-radius:15px; box-shadow:0 8px 24px #183c2910; }
+.admin-stat { padding:17px 18px 15px; min-width:0; }
+.admin-stat>div { display:flex; align-items:center; justify-content:space-between; color:#687b70; font-size:12px; }
+.admin-stat>div span,.admin-shortcut>span,.admin-subject-icon { display:grid; place-items:center; width:34px; height:34px; border-radius:10px; color:#18836b; background:#eaf5ef; }
+.admin-stat strong { display:block; margin:13px 0 6px; font-size:29px; }
+.admin-stat small { color:#77877e; font-size:10px; }
+.admin-dashboard-grid { display:grid; grid-template-columns:minmax(0,1.8fr) minmax(270px,.9fr); gap:16px; align-items:start; }
+.admin-dashboard-main,.admin-dashboard-side { display:grid; gap:16px; min-width:0; }
+.admin-panel { padding:17px 18px; }
+.admin-panel-head { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:15px; }
+.admin-panel-head h2 { margin:0 0 4px; font-size:14px; }
+.admin-panel-head .text-btn { color:#137e68; white-space:nowrap; }
+.admin-shortcuts { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:9px; }
+.admin-shortcut { display:grid; justify-items:start; gap:8px; min-width:0; min-height:108px; padding:12px; text-align:left; border:1px solid #e1eae4; border-radius:12px; background:white; cursor:pointer; transition:transform .18s,box-shadow .18s,border-color .18s; }
+.admin-shortcut:hover { transform:translateY(-2px); border-color:#a5d5bd; box-shadow:0 8px 18px #183c2910; }
+.admin-shortcut strong { font-size:11px; }.admin-shortcut small { color:#77877e; font-size:10px; }
+.admin-subject-list { display:grid; gap:8px; }.admin-subject-row { display:flex; align-items:center; gap:12px; width:100%; padding:9px 11px; text-align:left; border:1px solid #e6eee8; border-radius:11px; background:#fff; cursor:pointer; }
+.admin-subject-row>span:nth-child(2) { display:grid; gap:4px; flex:1; min-width:0; }.admin-subject-row strong { font-size:11px; }.admin-subject-row small { color:#7a8981; font-size:10px; }.admin-subject-row b { color:#13816a; font-size:10px; }.admin-subject-tag { padding:5px 8px; border-radius:7px; background:#edf6f0; color:#38785e; font-size:9px; }
+.admin-announcement { display:flex; align-items:center; gap:12px; width:100%; padding:11px 0; text-align:left; border:0; border-top:1px solid #edf1ee; background:white; cursor:pointer; }.admin-announcement>span { flex:0 0 8px; height:8px; border-radius:50%; background:#61b58f; }.admin-announcement div { display:grid; gap:4px; flex:1; min-width:0; }.admin-announcement strong { font-size:11px; }.admin-announcement small { color:#77877e; font-size:10px; overflow-wrap:anywhere; }
+.admin-chart { height:145px; display:flex; align-items:end; justify-content:space-around; gap:16px; padding:12px 10px 0; border-bottom:1px solid #e8eee9; background:repeating-linear-gradient(to bottom,transparent 0 31px,#f0f4f1 32px); }.admin-chart>div { height:100%; flex:1; display:flex; flex-direction:column; justify-content:end; align-items:center; gap:8px; }.admin-chart>div>span { width:min(72%,86px); border-radius:7px 7px 0 0; background:linear-gradient(#78c9a2,#419774); }.admin-chart small,.admin-chart-labels { color:#718078; font-size:9px; }.admin-chart-labels { display:flex; justify-content:space-between; gap:4px; padding-top:10px; font-size:9px; }
+.admin-thought { padding-bottom:18px; }.admin-daily { color:#42836a; background:#edf6f0; border-radius:7px; padding:6px 8px; font-size:8px; white-space:nowrap; }.admin-quote { padding:15px 17px; border:1px solid #d5e9dc; border-radius:13px; background:linear-gradient(135deg,#f0f8f2,#e6f2e9); }.admin-quote>span { color:#89b89e; font:700 30px Georgia,serif; }.admin-quote blockquote { min-height:100px; margin:8px 0 15px; color:#284b3a; font:20px/1.45 Georgia,serif; animation:adminQuoteIn .25s ease both; }.admin-quote>div { display:flex; align-items:center; justify-content:space-between; gap:8px; }.admin-quote small { color:#718f7d; font-size:9px; font-weight:700; letter-spacing:1px; }.admin-quote button { padding:7px 10px; border:1px solid #c9e0d1; border-radius:8px; background:white; color:#327454; font-size:10px; cursor:pointer; }.admin-motto { padding:16px; border:1px solid #dcebe1; border-radius:14px; background:#edf6ef; }.admin-motto strong { font-size:12px; }.admin-motto p { margin:7px 0 0; color:#63786a; font-size:10px; line-height:1.6; }
+@keyframes adminQuoteIn { from {opacity:.35;transform:translateY(4px)} to {opacity:1;transform:translateY(0)} }
+.admin-quote { min-width:0; overflow:hidden; }
+.admin-quote blockquote { min-width:0; overflow-wrap:anywhere; }
+.admin-quote>div { flex-wrap:wrap; }
+.admin-quote button { flex:0 0 auto; }
+@media(max-width:900px) { .admin-dashboard-grid { grid-template-columns:minmax(0,1fr) 280px; }.admin-stats { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+@media(max-width:680px) { .admin-welcome { align-items:start; flex-direction:column; }.admin-welcome h1 { font-size:23px; }.admin-dashboard-grid { grid-template-columns:minmax(0,1fr); }.admin-shortcuts { grid-template-columns:repeat(2,minmax(0,1fr)); }.admin-panel { padding:14px; }.admin-panel-head { align-items:start; flex-wrap:wrap; }.admin-quote blockquote { min-height:0; font-size:18px; }.admin-chart-labels { flex-wrap:wrap; }.admin-subject-tag { display:none; } }
 .main-column,
 .right-column {
   min-width: 0;
@@ -9870,17 +9904,11 @@ td strong {
 }
 
 .sidebar {
-  transition:
-    width 300ms cubic-bezier(0.2, 0.8, 0.2, 1),
-    padding 300ms ease,
-    transform 300ms cubic-bezier(0.2, 0.8, 0.2, 1),
-    visibility 300ms ease;
+  transition: none !important;
 }
 
 .main-shell {
-  transition:
-    width 300ms cubic-bezier(0.2, 0.8, 0.2, 1),
-    margin-left 300ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  transition: none !important;
 }
 
 .sidebar .sidebar-toggle {
@@ -10245,14 +10273,17 @@ td strong {
 @media (min-width: 901px) {
   .sidebar .sidebar-toggle {
     position: fixed !important;
-    top: 84px !important;
-    left: calc(16px + 204px - 12px) !important;
+    top: 50% !important;
+    left: 214px !important;
     right: auto !important;
+    margin: 0 !important;
     z-index: 45 !important;
-    transform: none !important;
-    width: 22px !important;
-    height: 22px !important;
-    min-height: 22px !important;
+    transform: translate(-50%, -50%) !important;
+    width: 32px !important;
+    height: 32px !important;
+    min-width: 32px !important;
+    min-height: 32px !important;
+    padding: 0 !important;
     border: 1px solid #d5e0e8 !important;
     border-radius: 50% !important;
     background: #f8fbfd !important;
@@ -10276,8 +10307,8 @@ td strong {
   }
 
   .app-shell.sidebar-collapsed .sidebar .sidebar-toggle {
-    top: 84px !important;
-    left: calc(16px + 68px - 11px) !important;
+    left: 82px !important;
+    right: auto !important;
   }
 }
 
@@ -11267,8 +11298,8 @@ td strong {
   inset: -8px !important;
   z-index: -1 !important;
   background: url('/lcps-campus.jpg') center 48% / cover no-repeat !important;
-  filter: blur(2px) saturate(0.82);
-  transform: scale(1.02);
+  filter: saturate(0.9);
+  transform: none;
   pointer-events: none;
 }
 
@@ -11279,7 +11310,8 @@ td strong {
   inset: 0;
   z-index: 0;
   background:
-    linear-gradient(90deg, rgba(20, 52, 43, 0.62), rgba(32, 54, 51, 0.3) 52%, rgba(32, 51, 48, 0.38)),
+    radial-gradient(ellipse at 78% 24%, rgba(161, 244, 207, 0.18), transparent 34%),
+    linear-gradient(90deg, rgba(14, 35, 32, 0.68), rgba(24, 46, 43, 0.26) 52%, rgba(20, 38, 37, 0.4)),
     linear-gradient(0deg, rgba(20, 43, 37, 0.38), transparent 55%, rgba(21, 44, 43, 0.12));
   pointer-events: none;
 }
@@ -11433,12 +11465,12 @@ td strong {
   min-width: 0 !important;
   min-height: 0 !important;
   padding: clamp(22px, 2.5vw, 30px) !important;
-  border: 1px solid rgba(255, 255, 255, 0.68) !important;
-  border-radius: 25px !important;
-  background: rgba(231, 242, 235, 0.2) !important;
-  box-shadow: 0 18px 54px rgba(15, 34, 30, 0.2) !important;
-  backdrop-filter: blur(18px) saturate(125%) !important;
-  -webkit-backdrop-filter: blur(18px) saturate(125%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.55) !important;
+  border-radius: 28px !important;
+  background: linear-gradient(145deg, rgba(245, 255, 249, 0.26), rgba(200, 228, 213, 0.12)) !important;
+  box-shadow: 0 28px 80px rgba(9, 26, 22, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.4) !important;
+  backdrop-filter: blur(24px) saturate(145%) !important;
+  -webkit-backdrop-filter: blur(24px) saturate(145%) !important;
 }
 
 .login-page.auth-page.login-screen .auth-form {
@@ -11527,10 +11559,21 @@ td strong {
 
 .login-page.auth-page.login-screen .password-toggle,
 .login-page.auth-page.login-screen .password-toggle:hover {
-  min-height: 42px;
-  color: #f4fff8 !important;
+  right: 7px;
+  top: 50%;
+  width: 36px;
+  height: 36px;
+  min-height: 36px;
+  padding: 0;
+  transform: translateY(-50%);
+  border: 0 !important;
+  border-radius: 0 !important;
   background: transparent !important;
+  color: #000 !important;
+  box-shadow: none !important;
 }
+.login-page.auth-page.login-screen .login-profile-mark { display:none !important; }
+.login-page.auth-page.login-screen .auth-setup { margin-top:16px !important; }
 
 .login-page.auth-page.login-screen .remember-option {
   display: flex;
@@ -11747,4 +11790,28 @@ td strong {
   .login-page.auth-page.login-screen .campus-caption h2 {
     font-size: clamp(34px, 3.8vw, 48px);
   }
+}
+
+/* Simple left aligned login layout: keep the campus photo as the backdrop and
+   remove the promotional copy from the form screen. */
+@media (min-width: 851px) {
+  .login-screen .login-motto { display: none; }
+  .login-page.auth-page.login-screen .auth-card {
+    grid-template-columns: minmax(350px, 500px) minmax(0, 1fr) !important;
+    justify-content: start !important;
+    gap: 0 !important;
+    padding-left: clamp(20px, 6vw, 88px) !important;
+  }
+  .login-page.auth-page.login-screen .auth-form-side {
+    grid-column: 1 !important;
+    grid-row: 1 !important;
+    justify-self: start !important;
+  }
+  .login-page.auth-page.login-screen .auth-promo.campus-promo { display: none !important; }
+}
+
+.login-page.auth-page.login-screen .campus-caption { display: none !important; }
+.login-page.auth-page.login-screen .auth-setup {
+  margin-top: 14px !important;
+  padding: 0 16px;
 }

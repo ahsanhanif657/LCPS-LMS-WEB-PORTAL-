@@ -1,6 +1,6 @@
 'use client';
 import { useState, useEffect, type InputHTMLAttributes } from 'react';
-import { CircleUserRound, Eye, EyeOff, GraduationCap, LogIn, ShieldCheck } from 'lucide-react';
+import { Eye, EyeOff, GraduationCap, LogIn, ShieldCheck } from 'lucide-react';
 export async function authRequest(body: Record<string, string>) {
   const r = await fetch('/api/auth', {
     method: 'POST',
@@ -83,9 +83,6 @@ export function LoginForm({ error, onLogin }: { error: string; onLogin: () => Pr
                 }
               }}
             >
-              <span className="login-profile-mark" aria-hidden="true">
-                <CircleUserRound size={34} strokeWidth={1.6} />
-              </span>
               <div className="auth-kicker">
                 <span /> ACADEMIC PORTAL
               </div>

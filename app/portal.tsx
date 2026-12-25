@@ -218,7 +218,9 @@ function Avatar({ user, size = '' }: { user: Row; size?: string }) {
 }
 export default function Portal() {
   const authState = useRef({ epoch: 0, blocked: false });
+  const nextUserFilter = useRef('');
   const [resourceOffering, setResourceOffering] = useState('');
+  const [thoughtIndex, setThoughtIndex] = useState(0);
   const [p, setP] = useState<Payload | null>(null),
     [page, setPage] = useState('dashboard'),
     [loadError, setLoadError] = useState(''),
@@ -312,7 +314,8 @@ export default function Portal() {
   }, [toast]);
   useEffect(() => {
     setSearch('');
-    setFilter('all');
+    setFilter(nextUserFilter.current || 'all');
+    nextUserFilter.current = '';
     setTablePage(0);
   }, [page, academic, report]);
   const navigate = (s: string) => {
@@ -1550,6 +1553,30 @@ export default function Portal() {
             color: 'blue',
           },
         ];
+    if (admin) {
+      const thoughts = [
+        { text: 'Education is not just about reaching the next milestone; it is about becoming capable of creating one.', author: 'A note on learning' },
+        { text: 'The beautiful thing about learning is that no one can take it away from you.', author: 'A note on learning' },
+        { text: 'Great leaders help others see what they can become.', author: 'A note on leadership' },
+        { text: 'Every student carries a possibility the world has not seen yet.', author: 'A note on students' },
+        { text: 'Progress is built one thoughtful step at a time.', author: 'A note on progress' },
+      ];
+      const counts = [
+        { label: 'Active students', value: d.users.filter((x) => x.role === 'STUDENT' && x.active).length, note: 'Student accounts', icon: Users, action: 'students' },
+        { label: 'Teaching staff', value: d.users.filter((x) => x.role === 'TEACHER' && x.active).length, note: 'Teacher accounts', icon: GraduationCap, action: 'teachers' },
+        { label: 'Departments', value: d.departments.length, note: 'Within your academic scope', icon: Building2, action: 'academic' },
+        { label: 'Discussion boards', value: (d.discussionThreads || []).length, note: 'Subject conversations', icon: MessageSquare, action: 'discussions' },
+      ];
+      const maxCount = Math.max(...counts.map((item) => item.value), 1);
+      const shortcuts = [['User management','Accounts & roles','users'],['Academic setup','Departments & batches','academic'],['Attendance','Class registers','attendance'],['Results','Academic performance','results'],['Assignments','Coursework tracking','assignments'],['Quizzes','Assessments','quizzes'],['Timetable','Class scheduling','timetable'],['Reports','Institution overview','reports']];
+      return <div className="admin-dashboard">
+        <div className="admin-welcome"><div><div className="eyebrow">LCPS · SUPER ADMINISTRATOR</div><h1>Your campus, at a glance</h1><p>Manage academic operations, people and learning activity from one place.</p></div><span className="date-chip">Academic year · {mySession?.name || 'Current session'}</span></div>
+        <div className="admin-stats">{counts.map((item) => <button className="admin-stat admin-stat-action" key={item.label} onClick={() => { if (item.action === 'students' || item.action === 'teachers') { nextUserFilter.current = item.action === 'students' ? 'STUDENT' : 'TEACHER'; navigate('users'); } else navigate(item.action); }}><div>{item.label}<span><item.icon size={17}/></span></div><strong>{item.value}</strong><small>{item.note}</small></button>)}</div>
+        <div className="admin-dashboard-grid"><main className="admin-dashboard-main">
+          <section className="panel admin-panel"><div className="admin-panel-head"><div><h2>Academic operations</h2><p>Quick access to modules already available in LCPS LMS</p></div><button className="text-btn" onClick={() => navigate('academic')}>Open academic setup ↗</button></div><div className="admin-shortcuts">{shortcuts.map(([title,note,target]) => <button className="admin-shortcut" key={title} onClick={() => navigate(target)}><span><LayoutDashboard size={16}/></span><strong>{title}</strong><small>{note}</small></button>)}</div></section>
+          <section className="panel admin-panel"><div className="admin-panel-head"><div><h2>Latest announcements</h2><p>Recent campus communication</p></div><button className="text-btn" onClick={() => navigate('announcements')}>View all ↗</button></div>{d.announcements.slice().sort((a,b) => b.createdAt.localeCompare(a.createdAt)).slice(0,3).map((a) => <button className="admin-announcement" key={a.id} onClick={() => setDetail({entity:'announcements',record:a})}><span/><div><strong>{a.title}</strong><small>{a.body}</small></div><small>{date(a.createdAt)}</small></button>)}{!d.announcements.length && <p className="muted">No announcements have been published.</p>}</section>
+        </main><aside className="admin-dashboard-side"><section className="panel admin-panel"><div className="admin-panel-head"><div><h2>Student & staff snapshot</h2><p>Current account distribution</p></div></div><div className="admin-chart">{counts.slice(0,3).map((item) => <div key={item.label}><span style={{height:`${Math.max(12,item.value/maxCount*100)}%`}}/><small>{item.label === 'Departments' ? 'Depts.' : item.label.split(' ')[1]}</small></div>)}</div><div className="admin-chart-labels">{counts.slice(0,3).map((item) => <span key={item.label}>{item.value} {item.label.toLowerCase()}</span>)}</div></section><section className="panel admin-thought"><div className="admin-panel-head"><div><h2>A thought for today</h2><p>A little inspiration for the work that matters</p></div><span className="admin-daily">DAILY NOTE</span></div><div className="admin-quote"><span>“</span><blockquote key={thoughtIndex}>{thoughts[thoughtIndex].text}</blockquote><div><small>{thoughts[thoughtIndex].author}</small><button onClick={() => setThoughtIndex((thoughtIndex+1)%thoughts.length)}>Another thought ↗</button></div></div></section><section className="admin-motto"><strong>LCPS · Learn. Grow. Achieve.</strong><p>Keep academic operations connected. Use the existing modules to manage classes, people, assessments and campus communication.</p></section></aside></div></div>;
+    }
     return (
       <>
         {admin && d.users.length === 1 && (
@@ -2761,22 +2788,26 @@ export default function Portal() {
               alt="Lahore College of Pharmaceutical Sciences"
             />
           </a>
-          <button
-            className="icon-btn sidebar-toggle"
-            type="button"
-            aria-label={isSidebarOpen ? 'Collapse sidebar' : 'Expand sidebar'}
-            aria-controls="portal-navigation"
-            aria-expanded={isSidebarOpen}
-            title={isSidebarOpen ? 'Collapse sidebar' : 'Expand sidebar'}
-            onClick={() => {
-              const next = !isSidebarOpen;
-              localStorage.setItem('lcps-sidebar-collapsed', String(!next));
-              setIsSidebarOpen(next);
-            }}
-          >
-            {isSidebarOpen ? <ChevronLeft size={18} /> : <ChevronRight size={18} />}
-          </button>
         </div>
+        <button
+          className="icon-btn sidebar-toggle"
+          type="button"
+          aria-label={isSidebarOpen ? 'Collapse sidebar' : 'Expand sidebar'}
+          aria-controls="portal-navigation"
+          aria-expanded={isSidebarOpen}
+          title={isSidebarOpen ? 'Collapse sidebar' : 'Expand sidebar'}
+          onClick={(event) => {
+            const scrollY = window.scrollY;
+            event.currentTarget.blur();
+            const next = !isSidebarOpen;
+            localStorage.setItem('lcps-sidebar-collapsed', String(!next));
+            setIsSidebarOpen(next);
+            window.scrollTo(0, scrollY);
+            requestAnimationFrame(() => window.scrollTo(0, scrollY));
+          }}
+        >
+          {isSidebarOpen ? <ChevronLeft size={18} /> : <ChevronRight size={18} />}
+        </button>
         <div className="workspace-label">
           {['TREASURER', 'EXAMINATION_CONTROLLER', 'REGISTRAR'].includes(u.role)
             ? 'MANAGEMENT · ' + u.role.replaceAll('_', ' ')
