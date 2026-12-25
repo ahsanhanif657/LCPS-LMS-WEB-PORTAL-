@@ -1,6 +1,10 @@
 import nextEnv from '@next/env';
 import { createClient } from '@libsql/client';
-import { migrations, supplementalMigrations } from '../db/migrations.ts';
+import {
+  migrations,
+  supplementalMigrations,
+  multiRoleFoundationBackfillStatements,
+} from '../db/migrations.ts';
 import { resolve } from 'node:path';
 
 nextEnv.loadEnvConfig(process.cwd());
@@ -27,8 +31,17 @@ if (!url) {
   };
   try {
     const pending = [];
+    const foundationBackfillComplete =
+      (await hasObject('table', 'settings')) &&
+      (
+        await query(
+          "SELECT 1 FROM settings WHERE key='multi_role_foundation_backfill_0016' LIMIT 1",
+        )
+      ).rows.length > 0;
     for (const migration of [...migrations, ...supplementalMigrations])
       for (const statement of migration.statements) {
+        if (foundationBackfillComplete && multiRoleFoundationBackfillStatements.includes(statement))
+          continue;
         const create = statement.match(
           /^\s*CREATE\s+(?:UNIQUE\s+)?(TABLE|INDEX|TRIGGER)\s+(?:IF\s+NOT\s+EXISTS\s+)?[`"]?([A-Za-z0-9_]+)[`"]?/i,
         );

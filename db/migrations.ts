@@ -55,6 +55,117 @@ export const supplementalMigrations = [
     ],
   },
 ];
+
+// Initial multi-role foundation backfill. Keep this marker-gated because the
+// legacy migration runner intentionally rechecks non-DDL statements at startup.
+export const multiRoleFoundationBackfillStatements = [
+  `INSERT INTO userRoles (userId, role, active, grantedBy, grantedAt, revokedAt)
+   SELECT u.id,
+          CASE WHEN u.id=(SELECT value FROM settings WHERE key='owner') AND u.role='ADMIN' THEN 'SUPER_ADMIN' ELSE u.role END,
+          1, NULL, u.createdAt, NULL
+   FROM users u
+   WHERE u.role IN ('STUDENT','TEACHER','HOD','PRINCIPAL','DIRECTOR','ADMIN','SUPER_ADMIN','TREASURER','EXAMINATION_CONTROLLER','REGISTRAR')
+     AND NOT EXISTS (SELECT 1 FROM settings WHERE key='multi_role_foundation_backfill_0016')
+   ON CONFLICT(userId, role) DO NOTHING`,
+  `INSERT INTO studentProfiles (userId, departmentId, programId, sessionId, batchId, studentIdentifier)
+   SELECT u.id,
+          CASE WHEN EXISTS (SELECT 1 FROM departments d WHERE d.id=u.departmentId) THEN u.departmentId ELSE NULL END,
+          CASE WHEN EXISTS (SELECT 1 FROM programs p WHERE p.id=COALESCE(u.programId,(SELECT b.programId FROM batches b WHERE b.id=u.batchId))) THEN COALESCE(u.programId,(SELECT b.programId FROM batches b WHERE b.id=u.batchId)) ELSE NULL END,
+          CASE WHEN EXISTS (SELECT 1 FROM sessions s WHERE s.id=COALESCE(u.sessionId,(SELECT b.sessionId FROM batches b WHERE b.id=u.batchId))) THEN COALESCE(u.sessionId,(SELECT b.sessionId FROM batches b WHERE b.id=u.batchId)) ELSE NULL END,
+          CASE WHEN EXISTS (SELECT 1 FROM batches b WHERE b.id=u.batchId) THEN u.batchId ELSE NULL END,
+          u.identifier
+   FROM users u JOIN userRoles r ON r.userId=u.id AND r.role='STUDENT'
+   WHERE NOT EXISTS (SELECT 1 FROM settings WHERE key='multi_role_foundation_backfill_0016')
+   ON CONFLICT(userId) DO NOTHING`,
+  `INSERT INTO teacherProfiles (userId, departmentId, teacherIdentifier, employmentType, qualifications, responsibilities)
+   SELECT u.id,
+          CASE WHEN EXISTS (SELECT 1 FROM departments d WHERE d.id=u.departmentId) THEN u.departmentId ELSE NULL END,
+          u.identifier, u.employmentType, u.qualifications, u.responsibilities
+   FROM users u JOIN userRoles r ON r.userId=u.id AND r.role='TEACHER'
+   WHERE NOT EXISTS (SELECT 1 FROM settings WHERE key='multi_role_foundation_backfill_0016')
+   ON CONFLICT(userId) DO NOTHING`,
+  `INSERT INTO hodDepartmentScopes (userId, departmentId)
+   SELECT u.id, u.departmentId FROM users u JOIN userRoles r ON r.userId=u.id AND r.role='HOD'
+   WHERE u.departmentId IS NOT NULL
+     AND EXISTS (SELECT 1 FROM departments d WHERE d.id=u.departmentId)
+     AND NOT EXISTS (SELECT 1 FROM settings WHERE key='multi_role_foundation_backfill_0016')
+   ON CONFLICT(userId, departmentId) DO NOTHING`,
+  `INSERT INTO adminRoleScopes (userId, role, scopeType, departmentId)
+   SELECT u.id, r.role, 'institution', NULL
+   FROM users u JOIN userRoles r ON r.userId=u.id AND r.role IN ('ADMIN','SUPER_ADMIN')
+   WHERE NOT EXISTS (SELECT 1 FROM settings WHERE key='multi_role_foundation_backfill_0016')
+   ON CONFLICT(userId, role) DO NOTHING`,
+  `UPDATE loginSessions SET activeRole=(SELECT r.role FROM users u JOIN userRoles r ON r.userId=u.id AND r.role=u.role AND r.active=1 WHERE u.id=loginSessions.userId)
+   WHERE activeRole IS NULL`,
+  `INSERT INTO settings (key, value) VALUES ('multi_role_foundation_backfill_0016', 'complete')
+   ON CONFLICT(key) DO UPDATE SET value='complete'`,
+];
+
+const multiRoleMigration = {
+  name: '0016_multi_role_foundation.sql',
+  statements: [
+    `CREATE TABLE "userRoles" (
+      "userId" TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      "role" TEXT NOT NULL CHECK ("role" IN ('STUDENT','TEACHER','HOD','PRINCIPAL','DIRECTOR','ADMIN','SUPER_ADMIN','TREASURER','EXAMINATION_CONTROLLER','REGISTRAR')),
+      "active" INTEGER NOT NULL DEFAULT 1 CHECK ("active" IN (0,1)),
+      "grantedBy" TEXT,
+      "grantedAt" TEXT NOT NULL,
+      "revokedAt" TEXT,
+      PRIMARY KEY ("userId", "role")
+    )`,
+    'CREATE INDEX "user_roles_active_lookup" ON userRoles(role, active, userId)',
+    `CREATE TABLE "userRolePermissions" (
+      "userId" TEXT NOT NULL,
+      "role" TEXT NOT NULL,
+      "permissionKey" TEXT NOT NULL,
+      "allowed" INTEGER NOT NULL CHECK ("allowed" IN (0,1)),
+      "updatedBy" TEXT REFERENCES users(id) ON DELETE SET NULL,
+      "updatedAt" TEXT NOT NULL,
+      PRIMARY KEY ("userId", "role", "permissionKey"),
+      FOREIGN KEY ("userId", "role") REFERENCES userRoles(userId, role) ON DELETE CASCADE
+    )`,
+    'CREATE INDEX "user_role_permissions_role_lookup" ON userRolePermissions(role, userId)',
+    `CREATE TABLE "studentProfiles" (
+      "userId" TEXT PRIMARY KEY NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      "role" TEXT NOT NULL DEFAULT 'STUDENT' CHECK ("role"='STUDENT'),
+      "departmentId" TEXT REFERENCES departments(id),
+      "programId" TEXT REFERENCES programs(id),
+      "sessionId" TEXT REFERENCES sessions(id),
+      "batchId" TEXT REFERENCES batches(id),
+      "studentIdentifier" TEXT,
+      FOREIGN KEY ("userId", "role") REFERENCES userRoles(userId, role) ON DELETE CASCADE
+    )`,
+    `CREATE TABLE "teacherProfiles" (
+      "userId" TEXT PRIMARY KEY NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      "role" TEXT NOT NULL DEFAULT 'TEACHER' CHECK ("role"='TEACHER'),
+      "departmentId" TEXT REFERENCES departments(id),
+      "teacherIdentifier" TEXT,
+      "employmentType" TEXT,
+      "qualifications" TEXT,
+      "responsibilities" TEXT NOT NULL DEFAULT '[]',
+      FOREIGN KEY ("userId", "role") REFERENCES userRoles(userId, role) ON DELETE CASCADE
+    )`,
+    `CREATE TABLE "hodDepartmentScopes" (
+      "userId" TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      "departmentId" TEXT NOT NULL REFERENCES departments(id),
+      "role" TEXT NOT NULL DEFAULT 'HOD' CHECK ("role"='HOD'),
+      PRIMARY KEY ("userId", "departmentId"),
+      FOREIGN KEY ("userId", "role") REFERENCES userRoles(userId, role) ON DELETE CASCADE
+    )`,
+    'CREATE INDEX "hod_department_scope_lookup" ON hodDepartmentScopes(departmentId, userId)',
+    `CREATE TABLE "adminRoleScopes" (
+      "userId" TEXT NOT NULL,
+      "role" TEXT NOT NULL CHECK ("role" IN ('ADMIN','SUPER_ADMIN')),
+      "scopeType" TEXT NOT NULL CHECK ("scopeType" IN ('institution','department')),
+      "departmentId" TEXT REFERENCES departments(id),
+      PRIMARY KEY ("userId", "role"),
+      CHECK (("scopeType"='institution' AND "departmentId" IS NULL) OR ("scopeType"='department' AND "departmentId" IS NOT NULL)),
+      FOREIGN KEY ("userId", "role") REFERENCES userRoles(userId, role) ON DELETE CASCADE
+    )`,
+    'ALTER TABLE "loginSessions" ADD COLUMN "activeRole" TEXT',
+    ...multiRoleFoundationBackfillStatements,
+  ],
+};
 export const migrations = [
   {
     name: '0000_rainy_triathlon.sql',
@@ -199,3 +310,5 @@ supplementalMigrations.push({
     'CREATE INDEX "discussion_posts_thread_recent" ON "discussionPosts" ("threadId","createdAt")',
   ],
 });
+
+supplementalMigrations.push(multiRoleMigration);

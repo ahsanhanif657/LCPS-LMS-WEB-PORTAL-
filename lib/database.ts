@@ -1,6 +1,10 @@
 import { createClient, type Client } from '@libsql/client';
 import { AppError } from '@/security/errors';
-import { migrations, supplementalMigrations } from '@/db/migrations';
+import {
+  migrations,
+  supplementalMigrations,
+  multiRoleFoundationBackfillStatements,
+} from '@/db/migrations';
 import { resolve } from 'node:path';
 
 type ResultRow = Record<string, unknown>;
@@ -81,8 +85,17 @@ async function hasColumn(table: string, column: string) {
 
 async function pendingLegacyMigrations() {
   const pending: string[] = [];
+  const foundationBackfillComplete =
+    (await hasObject('table', 'settings')) &&
+    (
+      await sqlClient().execute(
+        "SELECT 1 FROM settings WHERE key='multi_role_foundation_backfill_0016' LIMIT 1",
+      )
+    ).rows.length > 0;
   for (const migration of [...migrations, ...supplementalMigrations])
     for (const statement of migration.statements) {
+      if (foundationBackfillComplete && multiRoleFoundationBackfillStatements.includes(statement))
+        continue;
       const create = statement.match(
         /^\s*CREATE\s+(?:UNIQUE\s+)?(TABLE|INDEX|TRIGGER)\s+(?:IF\s+NOT\s+EXISTS\s+)?[`"]?([A-Za-z0-9_]+)[`"]?/i,
       );

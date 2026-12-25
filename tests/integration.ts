@@ -56,9 +56,16 @@ import {
   guessAccountImportMappings,
   parseAccountImportFile,
 } from '../lib/lms/account-import-files';
+import { multiRoleFoundationBackfillStatements } from '../db/migrations';
+import { isApprovedRoleSet } from '../security/role-combinations';
 let passed = 0;
 async function test(name: string, fn: () => Promise<void> | void) {
-  await fn();
+  try {
+    await fn();
+  } catch (error) {
+    console.error('FAIL', name);
+    throw error;
+  }
   passed++;
   console.log('PASS', name);
 }
@@ -124,6 +131,291 @@ await test('fresh database has only administrator and requires college login', a
   );
   await rejects(() => context(), /Change your password/);
   assert.equal((await context(false, true)).user.name, 'Ahsan Hanif');
+});
+await test('multi-role foundation policy and additive backfill preserve legacy records', async () => {
+  assert.equal(isApprovedRoleSet(['ADMIN']), true);
+  assert.equal(isApprovedRoleSet(['STUDENT', 'ADMIN']), true);
+  assert.equal(isApprovedRoleSet(['TEACHER', 'STUDENT']), true);
+  assert.equal(isApprovedRoleSet(['HOD', 'TEACHER']), true);
+  assert.equal(isApprovedRoleSet(['SUPER_ADMIN', 'STUDENT']), false);
+  assert.equal(isApprovedRoleSet(['ADMIN', 'STUDENT', 'TEACHER']), false);
+  assert.equal(isApprovedRoleSet(['STUDENT', 'STUDENT']), false);
+  assert.equal(isApprovedRoleSet(['STUDENT', 'NOT_A_ROLE']), false);
+
+  const testDb = db();
+  const ownerBefore = (await stmt('SELECT id,role,permissions FROM users WHERE username=?', [
+    'ahsanhanif',
+  ]).first<Row>())!;
+  const credentialBefore = (await stmt('SELECT hash FROM credentials WHERE userId=?', [
+    ownerBefore.id,
+  ]).first<Row>())!;
+  const ids = {
+    department: 'mr-test-department',
+    program: 'mr-test-program',
+    session: 'mr-test-session',
+    batch: 'mr-test-batch',
+    student: 'mr-test-student',
+    teacher: 'mr-test-teacher',
+    hod: 'mr-test-hod',
+    admin: 'mr-test-admin',
+    treasurer: 'mr-test-treasurer',
+    inactive: 'mr-test-inactive',
+    retired: 'mr-test-retired',
+    invalid: 'mr-test-invalid',
+  };
+
+  await testDb
+    .prepare("DELETE FROM settings WHERE key='multi_role_foundation_backfill_0016'")
+    .run();
+  await insert('departments', {
+    id: ids.department,
+    name: 'Foundation Test',
+    code: 'MRT',
+    active: 1,
+  }).run();
+  await insert('programs', {
+    id: ids.program,
+    name: 'Foundation Program',
+    departmentId: ids.department,
+    active: 1,
+  }).run();
+  await insert('sessions', { id: ids.session, name: 'Foundation Session', active: 1 }).run();
+  await insert('batches', {
+    id: ids.batch,
+    name: 'Foundation Batch',
+    departmentId: ids.department,
+    programId: ids.program,
+    sessionId: ids.session,
+    semester: 1,
+    active: 1,
+  }).run();
+  const fixtures = [
+    {
+      id: ids.student,
+      role: 'STUDENT',
+      identifier: 'LCPS-MR-STUDENT',
+      departmentId: ids.department,
+      programId: ids.program,
+      sessionId: ids.session,
+      batchId: ids.batch,
+    },
+    {
+      id: ids.teacher,
+      role: 'TEACHER',
+      identifier: 'LCPS-MR-TEACHER',
+      departmentId: ids.department,
+      employmentType: 'Permanent',
+      qualifications: 'Synthetic',
+      responsibilities: '["Teaching"]',
+    },
+    { id: ids.hod, role: 'HOD', departmentId: ids.department },
+    { id: ids.admin, role: 'ADMIN' },
+    { id: ids.treasurer, role: 'TREASURER' },
+    { id: ids.inactive, role: 'STUDENT', active: 0 },
+    { id: ids.retired, role: 'RETIRED', active: 0 },
+    { id: ids.invalid, role: 'NOT_A_ROLE', active: 1 },
+  ];
+  try {
+    for (const [index, fixture] of fixtures.entries()) {
+      await insert('users', {
+        id: fixture.id,
+        name: `Synthetic ${fixture.role}`,
+        username: fixture.id,
+        role: fixture.role,
+        createdAt: '2026-01-01T00:00:00.000Z',
+        active: fixture.active ?? 1,
+        ...fixture,
+      }).run();
+      await insert('credentials', { userId: fixture.id, hash: `synthetic-hash-${index}` }).run();
+    }
+    await insert('loginSessions', {
+      tokenHash: 'mr-test-session-token',
+      userId: ids.student,
+      expires: Date.now() + 60000,
+    }).run();
+
+    for (const statement of multiRoleFoundationBackfillStatements)
+      await testDb.prepare(statement).run();
+    for (const statement of multiRoleFoundationBackfillStatements)
+      await testDb.prepare(statement).run();
+
+    const ownerAfter = (await stmt('SELECT id,role,permissions FROM users WHERE id=?', [
+      ownerBefore.id,
+    ]).first<Row>())!;
+    assert.deepEqual(ownerAfter, ownerBefore);
+    assert.deepEqual(
+      await stmt('SELECT hash FROM credentials WHERE userId=?', [ownerBefore.id]).first<Row>(),
+      credentialBefore,
+    );
+    assert.equal(
+      (await stmt('SELECT role FROM userRoles WHERE userId=?', [ownerBefore.id]).first<Row>())
+        ?.role,
+      'SUPER_ADMIN',
+    );
+    assert.equal(
+      (
+        await stmt('SELECT count(*) AS count FROM userRoles WHERE userId=?', [
+          ids.student,
+        ]).first<Row>()
+      )?.count,
+      1,
+    );
+    assert.deepEqual(
+      await stmt(
+        'SELECT departmentId,programId,sessionId,batchId,studentIdentifier FROM studentProfiles WHERE userId=?',
+        [ids.student],
+      ).first<Row>(),
+      {
+        departmentId: ids.department,
+        programId: ids.program,
+        sessionId: ids.session,
+        batchId: ids.batch,
+        studentIdentifier: 'LCPS-MR-STUDENT',
+      },
+    );
+    assert.equal(
+      (
+        await stmt(
+          'SELECT teacherIdentifier,employmentType,qualifications,responsibilities FROM teacherProfiles WHERE userId=?',
+          [ids.teacher],
+        ).first<Row>()
+      )?.teacherIdentifier,
+      'LCPS-MR-TEACHER',
+    );
+    assert.equal(
+      (
+        await stmt('SELECT departmentId FROM hodDepartmentScopes WHERE userId=?', [
+          ids.hod,
+        ]).first<Row>()
+      )?.departmentId,
+      ids.department,
+    );
+    assert.equal(
+      (
+        await stmt('SELECT scopeType FROM adminRoleScopes WHERE userId=? AND role=?', [
+          ids.admin,
+          'ADMIN',
+        ]).first<Row>()
+      )?.scopeType,
+      'institution',
+    );
+    assert.equal(
+      (await stmt('SELECT role FROM userRoles WHERE userId=?', [ids.treasurer]).first<Row>())?.role,
+      'TREASURER',
+    );
+    assert.equal(
+      (await stmt('SELECT active FROM userRoles WHERE userId=?', [ids.inactive]).first<Row>())
+        ?.active,
+      1,
+    );
+    assert.equal(
+      (await stmt('SELECT active FROM users WHERE id=?', [ids.inactive]).first<Row>())?.active,
+      0,
+    );
+    assert.equal(
+      (
+        await stmt('SELECT count(*) AS count FROM userRoles WHERE userId IN (?,?)', [
+          ids.retired,
+          ids.invalid,
+        ]).first<Row>()
+      )?.count,
+      0,
+    );
+    assert.equal(
+      (
+        await stmt('SELECT activeRole FROM loginSessions WHERE tokenHash=?', [
+          'mr-test-session-token',
+        ]).first<Row>()
+      )?.activeRole,
+      'STUDENT',
+    );
+
+    await rejects(() =>
+      insert('userRoles', {
+        userId: ids.student,
+        role: 'STUDENT',
+        active: 1,
+        grantedAt: '2026-01-01',
+      }).run(),
+    );
+    await rejects(() =>
+      insert('userRoles', {
+        userId: 'missing-user',
+        role: 'STUDENT',
+        active: 1,
+        grantedAt: '2026-01-01',
+      }).run(),
+    );
+    await rejects(() =>
+      insert('userRoles', {
+        userId: ids.student,
+        role: 'NOT_A_ROLE',
+        active: 1,
+        grantedAt: '2026-01-01',
+      }).run(),
+    );
+    await rejects(() =>
+      insert('userRolePermissions', {
+        userId: ids.student,
+        role: 'TEACHER',
+        permissionKey: 'results',
+        allowed: 1,
+        updatedAt: '2026-01-01',
+      }).run(),
+    );
+    await insert('userRoles', {
+      userId: ids.student,
+      role: 'TEACHER',
+      active: 1,
+      grantedAt: '2026-01-01',
+    }).run();
+    await insert('userRolePermissions', {
+      userId: ids.student,
+      role: 'TEACHER',
+      permissionKey: 'results',
+      allowed: 1,
+      updatedAt: '2026-01-01',
+    }).run();
+    assert.equal(
+      (
+        await stmt(
+          'SELECT allowed FROM userRolePermissions WHERE userId=? AND role=? AND permissionKey=?',
+          [ids.student, 'TEACHER', 'results'],
+        ).first<Row>()
+      )?.allowed,
+      1,
+    );
+    await stmt(
+      "UPDATE userRoles SET active=0,revokedAt='2026-02-01' WHERE userId=? AND role='TEACHER'",
+      [ids.student],
+    ).run();
+    assert.equal(
+      (
+        await stmt('SELECT active,revokedAt FROM userRoles WHERE userId=? AND role=?', [
+          ids.student,
+          'TEACHER',
+        ]).first<Row>()
+      )?.revokedAt,
+      '2026-02-01',
+    );
+    assert.equal(
+      (await stmt('SELECT role FROM users WHERE id=?', [ids.student]).first<Row>())?.role,
+      'STUDENT',
+    );
+  } finally {
+    await stmt('DELETE FROM loginSessions WHERE tokenHash=?', ['mr-test-session-token']).run();
+    for (const userId of Object.values(ids).filter(
+      (id) =>
+        !['mr-test-department', 'mr-test-program', 'mr-test-session', 'mr-test-batch'].includes(id),
+    )) {
+      await stmt('DELETE FROM credentials WHERE userId=?', [userId]).run();
+      await stmt('DELETE FROM users WHERE id=?', [userId]).run();
+    }
+    await stmt('DELETE FROM batches WHERE id=?', [ids.batch]).run();
+    await stmt('DELETE FROM programs WHERE id=?', [ids.program]).run();
+    await stmt('DELETE FROM sessions WHERE id=?', [ids.session]).run();
+    await stmt('DELETE FROM departments WHERE id=?', [ids.department]).run();
+  }
 });
 await test('password change revokes sessions and old password', async () => {
   assert.equal(
@@ -1395,7 +1687,11 @@ await test('Office, spreadsheet, CSV and ZIP attachments upload with safe previe
     ['simple-file.docx', 'simple-file.docx', 'simple-file.docx'],
     ['\u8cc7\u6599\ud83d\udcd8.docx', '____.docx', '%E8%B3%87%E6%96%99%F0%9F%93%98.docx'],
     ['', 'download', 'download'],
-    ['line\rbreak\nX-Evil: yes.docx', 'line_break_X-Evil: yes.docx', 'line_break_X-Evil%3A%20yes.docx'],
+    [
+      'line\rbreak\nX-Evil: yes.docx',
+      'line_break_X-Evil: yes.docx',
+      'line_break_X-Evil%3A%20yes.docx',
+    ],
     ['double"quote.docx', 'double_quote.docx', 'double_quote.docx'],
     ["single'quote.docx", 'single_quote.docx', 'single_quote.docx'],
     ['..\\folder/name.docx', '.._folder_name.docx', '.._folder_name.docx'],
@@ -1418,13 +1714,26 @@ await test('Office, spreadsheet, CSV and ZIP attachments upload with safe previe
       params: Promise.resolve({ id: ids[0] }),
     });
     const disposition = response.headers.get('Content-Disposition') || '';
-    const wellFormedName = name.replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, '\uFFFD').normalize('NFC');
-    const safeName = (wellFormedName === '' ? 'download' : wellFormedName.replace(/[\r\n\\/"\x00-\x1f\x7f]/g, '_').trim().slice(0, 180)) || 'download';
+    const wellFormedName = name
+      .replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, '\uFFFD')
+      .normalize('NFC');
+    const safeName =
+      (wellFormedName === ''
+        ? 'download'
+        : wellFormedName
+            .replace(/[\r\n\\/"\x00-\x1f\x7f]/g, '_')
+            .trim()
+            .slice(0, 180)) || 'download';
     const encodedName = Array.from(new TextEncoder().encode(safeName), (byte) => {
       const char = String.fromCharCode(byte);
-      return /[A-Za-z0-9!#$&+.^_`|~-]/.test(char) ? char : `%${byte.toString(16).toUpperCase().padStart(2, '0')}`;
+      return /[A-Za-z0-9!#$&+.^_`|~-]/.test(char)
+        ? char
+        : `%${byte.toString(16).toUpperCase().padStart(2, '0')}`;
     }).join('');
-    assert.equal(disposition, `attachment; filename="${expected}"; filename*=UTF-8''${encodedName}`);
+    assert.equal(
+      disposition,
+      `attachment; filename="${expected}"; filename*=UTF-8''${encodedName}`,
+    );
     assert.equal(response.headers.get('X-Evil'), null);
   }
   await stmt('UPDATE files SET name=? WHERE id=?', ['reference.docx', ids[0]]).run();

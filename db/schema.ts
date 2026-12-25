@@ -1,4 +1,16 @@
-import { pgTable, text, integer, bigint, doublePrecision, uniqueIndex } from 'drizzle-orm/pg-core';
+import {
+  pgTable,
+  text,
+  integer,
+  bigint,
+  doublePrecision,
+  uniqueIndex,
+  index,
+  primaryKey,
+  foreignKey,
+  check,
+} from 'drizzle-orm/pg-core';
+import { sql } from 'drizzle-orm';
 
 export const departments = pgTable('departments', {
   id: text('id').primaryKey(),
@@ -55,6 +67,130 @@ export const users = pgTable('users', {
   demo: integer('demo').notNull().default(0),
   createdAt: text('createdAt').notNull(),
 });
+export const userRoles = pgTable(
+  'userRoles',
+  {
+    userId: text('userId')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    role: text('role').notNull(),
+    active: integer('active').notNull().default(1),
+    grantedBy: text('grantedBy'),
+    grantedAt: text('grantedAt').notNull(),
+    revokedAt: text('revokedAt'),
+  },
+  (table) => [
+    primaryKey({ columns: [table.userId, table.role] }),
+    check('user_roles_active_check', sql`${table.active} in (0, 1)`),
+    check(
+      'user_roles_role_check',
+      sql`${table.role} in ('STUDENT','TEACHER','HOD','PRINCIPAL','DIRECTOR','ADMIN','SUPER_ADMIN','TREASURER','EXAMINATION_CONTROLLER','REGISTRAR')`,
+    ),
+    index('user_roles_lookup').on(table.role, table.active, table.userId),
+  ],
+);
+export const userRolePermissions = pgTable(
+  'userRolePermissions',
+  {
+    userId: text('userId').notNull(),
+    role: text('role').notNull(),
+    permissionKey: text('permissionKey').notNull(),
+    allowed: integer('allowed').notNull(),
+    updatedBy: text('updatedBy').references(() => users.id, { onDelete: 'set null' }),
+    updatedAt: text('updatedAt').notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.userId, table.role, table.permissionKey] }),
+    foreignKey({
+      columns: [table.userId, table.role],
+      foreignColumns: [userRoles.userId, userRoles.role],
+    }).onDelete('cascade'),
+    check('user_role_permission_allowed_check', sql`${table.allowed} in (0, 1)`),
+  ],
+);
+export const studentProfiles = pgTable(
+  'studentProfiles',
+  {
+    userId: text('userId')
+      .primaryKey()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    role: text('role').notNull().default('STUDENT'),
+    departmentId: text('departmentId').references(() => departments.id),
+    programId: text('programId').references(() => programs.id),
+    sessionId: text('sessionId').references(() => sessions.id),
+    batchId: text('batchId').references(() => batches.id),
+    studentIdentifier: text('studentIdentifier'),
+  },
+  (table) => [
+    check('student_profile_role_check', sql`${table.role} = 'STUDENT'`),
+    foreignKey({
+      columns: [table.userId, table.role],
+      foreignColumns: [userRoles.userId, userRoles.role],
+    }).onDelete('cascade'),
+  ],
+);
+export const teacherProfiles = pgTable(
+  'teacherProfiles',
+  {
+    userId: text('userId')
+      .primaryKey()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    role: text('role').notNull().default('TEACHER'),
+    departmentId: text('departmentId').references(() => departments.id),
+    teacherIdentifier: text('teacherIdentifier'),
+    employmentType: text('employmentType'),
+    qualifications: text('qualifications'),
+    responsibilities: text('responsibilities').notNull().default('[]'),
+  },
+  (table) => [
+    check('teacher_profile_role_check', sql`${table.role} = 'TEACHER'`),
+    foreignKey({
+      columns: [table.userId, table.role],
+      foreignColumns: [userRoles.userId, userRoles.role],
+    }).onDelete('cascade'),
+  ],
+);
+export const hodDepartmentScopes = pgTable(
+  'hodDepartmentScopes',
+  {
+    userId: text('userId')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    departmentId: text('departmentId')
+      .notNull()
+      .references(() => departments.id),
+    role: text('role').notNull().default('HOD'),
+  },
+  (table) => [
+    primaryKey({ columns: [table.userId, table.departmentId] }),
+    check('hod_scope_role_check', sql`${table.role} = 'HOD'`),
+    foreignKey({
+      columns: [table.userId, table.role],
+      foreignColumns: [userRoles.userId, userRoles.role],
+    }).onDelete('cascade'),
+  ],
+);
+export const adminRoleScopes = pgTable(
+  'adminRoleScopes',
+  {
+    userId: text('userId').notNull(),
+    role: text('role').notNull(),
+    scopeType: text('scopeType').notNull(),
+    departmentId: text('departmentId').references(() => departments.id),
+  },
+  (table) => [
+    primaryKey({ columns: [table.userId, table.role] }),
+    foreignKey({
+      columns: [table.userId, table.role],
+      foreignColumns: [userRoles.userId, userRoles.role],
+    }).onDelete('cascade'),
+    check('admin_role_scope_role_check', sql`${table.role} in ('ADMIN', 'SUPER_ADMIN')`),
+    check(
+      'admin_role_scope_shape_check',
+      sql`(${table.scopeType} = 'institution' and ${table.departmentId} is null) or (${table.scopeType} = 'department' and ${table.departmentId} is not null)`,
+    ),
+  ],
+);
 export const subjects = pgTable('subjects', {
   id: text('id').primaryKey(),
   name: text('name').notNull(),
@@ -228,8 +364,12 @@ export const announcements = pgTable('announcements', {
 });
 export const discussionThreads = pgTable('discussionThreads', {
   id: text('id').primaryKey(),
-  offeringId: text('offeringId').notNull().references(() => offerings.id, { onDelete: 'cascade' }),
-  authorId: text('authorId').notNull().references(() => users.id),
+  offeringId: text('offeringId')
+    .notNull()
+    .references(() => offerings.id, { onDelete: 'cascade' }),
+  authorId: text('authorId')
+    .notNull()
+    .references(() => users.id),
   title: text('title').notNull(),
   body: text('body').notNull(),
   pinned: integer('pinned').notNull().default(0),
@@ -239,8 +379,12 @@ export const discussionThreads = pgTable('discussionThreads', {
 });
 export const discussionPosts = pgTable('discussionPosts', {
   id: text('id').primaryKey(),
-  threadId: text('threadId').notNull().references(() => discussionThreads.id, { onDelete: 'cascade' }),
-  authorId: text('authorId').notNull().references(() => users.id),
+  threadId: text('threadId')
+    .notNull()
+    .references(() => discussionThreads.id, { onDelete: 'cascade' }),
+  authorId: text('authorId')
+    .notNull()
+    .references(() => users.id),
   body: text('body').notNull(),
   createdAt: text('createdAt').notNull(),
 });
@@ -306,6 +450,7 @@ export const loginSessions = pgTable('loginSessions', {
   remindersSeen: integer('remindersSeen').notNull().default(0),
   userId: text('userId').notNull(),
   expires: bigint('expires', { mode: 'number' }).notNull(),
+  activeRole: text('activeRole'),
 });
 export const loginLimits = pgTable('loginLimits', {
   key: text('key').primaryKey(),
