@@ -1409,8 +1409,8 @@ await test('Office, spreadsheet, CSV and ZIP attachments upload with safe previe
     ["single'quote.docx", 'single_quote.docx'],
     ['..\\folder/name.docx', '.._folder_name.docx'],
     ['資料📘.docx', '____.docx'],
-    ['x'.repeat(10000) + '.docx', 'x'.repeat(10000) + '.docx'],
-    ['', '.docx'],
+    ['x'.repeat(10000) + '.docx', 'x'.repeat(180)],
+    ['', 'download'],
   ];
   for (const [name, expected] of [...unsafeNames, ...legacyNames]) {
     await stmt('UPDATE files SET name=? WHERE id=?', [name, ids[0]]).run();

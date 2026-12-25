@@ -51,7 +51,7 @@ export function LoginForm({ error, onLogin }: { error: string; onLogin: () => Pr
     <main className="login-page auth-page login-screen">
       <header className="login-topbar">
         <a className="glass-college-logo" href="/" aria-label="LCPS home">
-          <img src="/lcps-logo-login.png" alt="Lahore College of Pharmaceutical Sciences" />
+          <img src="/api/branding/logo" alt="Lahore College of Pharmaceutical Sciences" />
         </a>
         <p className="login-motto">
           Learn <span>·</span> Excel <span>·</span> Grow
