@@ -228,6 +228,8 @@ export default function Portal() {
     [toast, setToast] = useState(''),
     [mobile, setMobile] = useState(false),
     [isSidebarOpen, setIsSidebarOpen] = useState<boolean>(true),
+    [portalSearch, setPortalSearch] = useState(''),
+    [portalSearchOpen, setPortalSearchOpen] = useState(false),
     [search, setSearch] = useState(''),
     [filter, setFilter] = useState('all'),
     [academic, setAcademic] = useState('departments'),
@@ -629,6 +631,51 @@ export default function Portal() {
       ].filter((k) => pageAllowed(u, k, rolePrivileges)),
     ]),
   ).filter((k) => pageAllowed(u, k, rolePrivileges));
+  const searchableSources = [
+    { key: 'users', page: 'users', entity: 'users', label: 'People' },
+    { key: 'subjects', page: 'subjects', entity: 'subjects', label: 'Subjects' },
+    { key: 'announcements', page: 'announcements', entity: 'announcements', label: 'Announcements' },
+    { key: 'assignments', page: 'assignments', entity: 'assignments', label: 'Assignments' },
+    { key: 'quizzes', page: 'quizzes', entity: 'quizzes', label: 'Quizzes' },
+    { key: 'offerings', page: 'subjects', entity: 'offerings', label: 'Classes' },
+    { key: 'discussionThreads', page: 'discussions', entity: 'discussionThreads', label: 'Discussions' },
+  ];
+  const searchTerm = portalSearch.trim().toLowerCase();
+  const portalSearchResults = searchTerm
+    ? [
+        ...nav
+          .filter((item) => names[item]?.toLowerCase().includes(searchTerm))
+          .map((item) => ({ label: names[item] || item, page: item })),
+        ...searchableSources
+          .filter((source) => nav.includes(source.page))
+          .flatMap((source) =>
+            (d[source.key] || [])
+              .filter((record) =>
+                `${record.name || ''} ${record.title || ''} ${record.code || ''} ${record.identifier || ''}`
+                  .toLowerCase()
+                  .includes(searchTerm),
+              )
+              .slice(0, 5)
+              .map((record) => ({
+                label: String(record.name || record.title || record.code || source.label),
+                page: source.page,
+                entity: source.entity,
+                record,
+              })),
+          ),
+      ].slice(0, 7)
+    : [];
+  const openPortalSearchResult = (result: {
+    label: string;
+    page: string;
+    entity?: string;
+    record?: Row;
+  }) => {
+    setPortalSearchOpen(false);
+    setPortalSearch('');
+    navigate(result.page);
+    if (result.entity && result.record) setDetail({ entity: result.entity, record: result.record });
+  };
   const label = (entity: string, id: any): string => {
     if (!id) return '—';
     if (entity === 'offerings') {
@@ -2796,14 +2843,12 @@ export default function Portal() {
           aria-controls="portal-navigation"
           aria-expanded={isSidebarOpen}
           title={isSidebarOpen ? 'Collapse sidebar' : 'Expand sidebar'}
-          onClick={(event) => {
-            const scrollY = window.scrollY;
-            event.currentTarget.blur();
+          onClick={() => {
             const next = !isSidebarOpen;
-            localStorage.setItem('lcps-sidebar-collapsed', String(!next));
+            try {
+              localStorage.setItem('lcps-sidebar-collapsed', String(!next));
+            } catch {}
             setIsSidebarOpen(next);
-            window.scrollTo(0, scrollY);
-            requestAnimationFrame(() => window.scrollTo(0, scrollY));
           }}
         >
           {isSidebarOpen ? <ChevronLeft size={18} /> : <ChevronRight size={18} />}
@@ -2891,7 +2936,7 @@ export default function Portal() {
       </aside>
       <div className="main-shell">
         <header className="topbar">
-          <div className="row gap">
+          <div className="topbar-leading">
             <button
               className="icon-btn mobile-menu"
               aria-label="Open navigation"
@@ -2902,32 +2947,55 @@ export default function Portal() {
               <Menu size={21} />
               <span className="sr-only">Open navigation</span>
             </button>
-            <span className="breadcrumb">
-              Portal <strong>{names[page]}</strong>
-            </span>
+          </div>
+          <div className="topbar-search-wrap">
+            <label className="topbar-search">
+              <Search size={17} aria-hidden="true" />
+              <input
+                aria-label="Search this portal"
+                aria-expanded={portalSearchOpen && portalSearchResults.length > 0}
+                aria-controls="portal-search-results"
+                placeholder="Search anything…"
+                value={portalSearch}
+                onFocus={() => setPortalSearchOpen(true)}
+                onBlur={() => setPortalSearchOpen(false)}
+                onChange={(event) => {
+                  setPortalSearch(event.target.value);
+                  setPortalSearchOpen(true);
+                }}
+                onKeyDown={(event) => {
+                  if (event.key === 'Escape') setPortalSearchOpen(false);
+                  if (event.key === 'Enter' && portalSearchResults[0]) {
+                    event.preventDefault();
+                    openPortalSearchResult(portalSearchResults[0]);
+                  }
+                }}
+              />
+              {portalSearchOpen && portalSearchResults.length > 0 && (
+                <div className="portal-search-results" id="portal-search-results" role="listbox">
+                  {portalSearchResults.map((result, index) => (
+                    <button
+                      key={`${result.page}-${result.label}-${index}`}
+                      type="button"
+                      role="option"
+                      aria-selected="false"
+                      onMouseDown={(event) => event.preventDefault()}
+                      onClick={() => openPortalSearchResult(result)}
+                    >
+                      <span>{result.label}</span>
+                      <small>{names[result.page]}</small>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </label>
           </div>
           <div className="top-actions">
-            <button className="btn top-signout" onClick={() => void signOut()}>
-              <LogOut size={18} />
-              <span>Sign out</span>
-            </button>
-            <button
-              hidden={!pageAllowed(u, 'announcements', rolePrivileges)}
-              className="notification-btn"
-              aria-label="View announcements"
-              onClick={() => navigate('announcements')}
-              title="Announcements"
-            >
-              <Bell size={21} />
-              <span className="sr-only">Announcements</span>
-              {d.announcements.length > 0 && <i />}
-            </button>
-            <span className="top-divider" />
             <div className="profile-control">
               <Avatar user={u} />
               <button
                 className="profile-button"
-                aria-label="Open my profile"
+                aria-label={`Open ${u.name}'s profile`}
                 title="My profile"
                 onClick={() => navigate('profile')}
               >
@@ -2935,12 +3003,25 @@ export default function Portal() {
                   <strong>{u.name}</strong>
                   <small>{u.role.toLowerCase().replaceAll('_', ' ')} portal</small>
                 </span>
-                <span className="profile-short">Profile</span>
               </button>
             </div>
+            <button className="notification-btn" hidden={!pageAllowed(u, 'announcements', rolePrivileges)} onClick={() => navigate('announcements')} aria-label="View announcements" title="Announcements">
+              <Bell size={19} />
+              {d.announcements.length > 0 && <i />}
+            </button>
+            <button className="btn top-signout" aria-label="Sign out" title="Sign out" onClick={() => void signOut()}>
+              <LogOut size={18} />
+              <span className="sr-only">Sign out</span>
+            </button>
           </div>
         </header>
         <main className="content">
+          {page === 'dashboard' && (
+            <section className="portal-welcome">
+              <h1>Hi, {u.name.split(' ')[0]}! Welcome back.</h1>
+              <p>Your college, learning and daily work in one place.</p>
+            </section>
+          )}
           {(student || admin) &&
             resourceOffering &&
             ['materials', 'assignments', 'quizzes'].includes(page) && (
