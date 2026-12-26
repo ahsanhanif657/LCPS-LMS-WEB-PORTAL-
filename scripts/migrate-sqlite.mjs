@@ -38,8 +38,20 @@ if (!url) {
           "SELECT 1 FROM settings WHERE key='multi_role_foundation_backfill_0016' LIMIT 1",
         )
       ).rows.length > 0;
+    const superAdminSeparationComplete =
+      (await hasObject('table', 'settings')) &&
+      (
+      await query(
+        "SELECT 1 FROM settings WHERE key='super_admin_separation_0017' LIMIT 1",
+      )
+      ).rows.length > 0;
     for (const migration of [...migrations, ...supplementalMigrations])
       for (const statement of migration.statements) {
+      if (
+        migration.name === '0017_super_admin_institutional_separation.sql' &&
+        superAdminSeparationComplete
+      )
+        continue;
         if (foundationBackfillComplete && multiRoleFoundationBackfillStatements.includes(statement))
           continue;
         const create = statement.match(

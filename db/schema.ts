@@ -84,7 +84,7 @@ export const userRoles = pgTable(
     check('user_roles_active_check', sql`${table.active} in (0, 1)`),
     check(
       'user_roles_role_check',
-      sql`${table.role} in ('STUDENT','TEACHER','HOD','PRINCIPAL','DIRECTOR','ADMIN','SUPER_ADMIN','TREASURER','EXAMINATION_CONTROLLER','REGISTRAR')`,
+      sql`${table.role} in ('STUDENT','TEACHER','HOD','PRINCIPAL','DIRECTOR','ADMIN','EXAMINATION_CONTROLLER','REGISTRAR')`,
     ),
     index('user_roles_lookup').on(table.role, table.active, table.userId),
   ],
@@ -184,7 +184,7 @@ export const adminRoleScopes = pgTable(
       columns: [table.userId, table.role],
       foreignColumns: [userRoles.userId, userRoles.role],
     }).onDelete('cascade'),
-    check('admin_role_scope_role_check', sql`${table.role} in ('ADMIN', 'SUPER_ADMIN')`),
+    check('admin_role_scope_role_check', sql`${table.role} = 'ADMIN'`),
     check(
       'admin_role_scope_shape_check',
       sql`(${table.scopeType} = 'institution' and ${table.departmentId} is null) or (${table.scopeType} = 'department' and ${table.departmentId} is not null)`,

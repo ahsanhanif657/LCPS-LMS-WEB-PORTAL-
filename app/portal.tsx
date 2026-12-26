@@ -111,6 +111,9 @@ type Payload = {
   grading: GradingPolicy | null;
   user: Row;
   owner: boolean;
+  systemPrincipal?: boolean;
+  institutionalRoles?: string[];
+  institutionalRole?: string;
   demo: boolean;
   actualName: string;
   demoUsers: Row[];
@@ -377,6 +380,15 @@ export default function Portal() {
       setToast((e as Error).message);
     }
   }
+  async function switchInstitutionalRole(role: string) {
+    if (!role || role === u.role) return;
+    try {
+      await authRequest({ action: 'switchRole', role });
+      await refresh();
+    } catch (e) {
+      setToast((e as Error).message);
+    }
+  }
   useEffect(() => {
     if (typeof BroadcastChannel === 'undefined') return;
     const channel = new BroadcastChannel('lcps-auth');
@@ -491,8 +503,9 @@ export default function Portal() {
     u: Row = { ...p.user, accessConfig: rolePrivileges },
     manage = manager(u),
     teacher = ['TEACHER', 'HOD'].includes(u.role),
-    student = u.role === 'STUDENT',
-    admin = ['ADMIN', 'SUPER_ADMIN'].includes(u.role),
+    student = u.role === 'STUDENT' || u.institutionalRole === 'STUDENT',
+    admin = !!(u as Row & { systemPrincipal?: boolean }).systemPrincipal ||
+      ['ADMIN', 'SUPER_ADMIN'].includes(u.role),
     canManageAccounts = permitted(u, 'users', rolePrivileges);
   const personalOfferingIds = new Set(
     allData.offerings
@@ -2856,7 +2869,7 @@ export default function Portal() {
         <div className="workspace-label">
           {['TREASURER', 'EXAMINATION_CONTROLLER', 'REGISTRAR'].includes(u.role)
             ? 'MANAGEMENT · ' + u.role.replaceAll('_', ' ')
-            : u.role === 'STUDENT'
+            : u.institutionalRole === 'STUDENT'
               ? 'STUDENT PORTAL'
               : u.role === 'TEACHER'
                 ? 'TEACHING PORTAL'
@@ -3009,6 +3022,19 @@ export default function Portal() {
               <Bell size={19} />
               {d.announcements.length > 0 && <i />}
             </button>
+            {(p.institutionalRoles?.length ?? 0) > 1 && !p.owner && (
+              <select
+                aria-label="Active institutional role"
+                value={u.role}
+                onChange={(event) => void switchInstitutionalRole(event.target.value)}
+              >
+                {p.institutionalRoles?.map((role) => (
+                  <option key={role} value={role}>
+                    {role.replaceAll('_', ' ')}
+                  </option>
+                ))}
+              </select>
+            )}
             <button className="btn top-signout" aria-label="Sign out" title="Sign out" onClick={() => void signOut()}>
               <LogOut size={18} />
               <span className="sr-only">Sign out</span>

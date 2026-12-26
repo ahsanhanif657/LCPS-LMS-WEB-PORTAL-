@@ -54,6 +54,27 @@ export async function POST(req: NextRequest) {
       clear();
       return NextResponse.json({ ok: true });
     }
+    if (body.action === 'switchRole') {
+      const c = await context(false, true);
+      const target = typeof body.role === 'string' ? body.role : '';
+      if (c.isOwner) {
+        if (target !== 'STUDENT')
+          throw new AppError('The owner can only use Student as its institutional role.', 403);
+      } else {
+        const membership = await stmt(
+          'SELECT role FROM userRoles WHERE userId=? AND role=? AND active=1',
+          [c.user.id, target],
+        ).first<{ role: string }>();
+        if (!membership) throw new AppError('Role membership is unavailable.', 403);
+      }
+      const value = jar.get('lcps_session')?.value;
+      if (!value) throw new AppError('Session is unavailable.', 401);
+      await stmt('UPDATE loginSessions SET activeRole=? WHERE tokenHash=?', [
+        c.isOwner ? 'STUDENT' : target,
+        await digest(value),
+      ]).run();
+      return NextResponse.json({ ok: true });
+    }
     if (body.action !== 'login') throw new AppError('Unknown authentication action.');
     const username =
       typeof body.username === 'string' ? body.username.trim().toLowerCase().slice(0, 100) : '';
@@ -67,16 +88,33 @@ export async function POST(req: NextRequest) {
     const valid = await verifyPassword(body.password, user?.hash || dummy);
     if (!user || !roles.includes(user.role) || !valid)
       throw new AppError('Invalid username or password.', 401);
+    const owner = await stmt("SELECT value FROM settings WHERE key='owner'").first<{ value: string }>();
+    let activeRole = user.role;
+    if (owner?.value === user.id) activeRole = 'STUDENT';
+    else {
+      const membership = await stmt(
+        'SELECT role FROM userRoles WHERE userId=? AND active=1 AND role=?',
+        [user.id, user.role],
+      ).first<{ role: string }>();
+      if (!membership) {
+        const fallback = await stmt(
+          'SELECT role FROM userRoles WHERE userId=? AND active=1 ORDER BY role LIMIT 1',
+          [user.id],
+        ).first<{ role: string }>();
+        if (fallback) activeRole = fallback.role;
+      }
+    }
     const value = token(),
       old = jar.get('lcps_session')?.value;
     await db().batch([
       stmt('DELETE FROM loginSessions WHERE expires<?', [Date.now()]),
       stmt('DELETE FROM loginLimits WHERE expires<? OR key=?', [Date.now(), key]),
       ...(old ? [stmt('DELETE FROM loginSessions WHERE tokenHash=?', [await digest(old)])] : []),
-      stmt('INSERT INTO loginSessions(tokenHash,userId,expires) VALUES(?,?,?)', [
+      stmt('INSERT INTO loginSessions(tokenHash,userId,expires,activeRole) VALUES(?,?,?,?)', [
         await digest(value),
         user.id,
         Date.now() + 28800000,
+        activeRole,
       ]),
     ]);
     jar.set('lcps_session', value, cookieOptions());

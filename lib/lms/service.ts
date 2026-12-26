@@ -89,7 +89,7 @@ export async function context(loadData = true, allowPasswordChange = false) {
   const jar = await cookies();
   const session = jar.get('lcps_session')?.value;
   const found = session
-    ? await stmt('SELECT userId,remindersSeen FROM loginSessions WHERE tokenHash=? AND expires>?', [
+    ? await stmt('SELECT userId,remindersSeen,activeRole FROM loginSessions WHERE tokenHash=? AND expires>?', [
         await digest(session),
         Date.now(),
       ]).first<Row>()
@@ -108,6 +108,21 @@ export async function context(loadData = true, allowPasswordChange = false) {
   actual.accessConfig = rolePrivileges;
   const owner = await stmt("SELECT value FROM settings WHERE key='owner'").first<Row>();
   const isOwner = actual.id === owner?.value;
+  const institutionalRoles = isOwner
+    ? ['STUDENT']
+    : (
+        await stmt(
+          'SELECT role FROM userRoles WHERE userId=? AND active=1 ORDER BY role',
+          [actual.id],
+        ).all<{ role: string }>()
+      ).results.map((membership) => membership.role);
+  const institutionalRole = isOwner
+    ? 'STUDENT'
+    : institutionalRoles.includes(found?.activeRole as string)
+      ? (found?.activeRole as string)
+      : institutionalRoles.includes(actual.role)
+        ? actual.role
+        : institutionalRoles[0] || actual.role;
   const data: Data = {};
   const loaded = loadData ? await db().batch(dataQueries(actual)) : [];
   tables.forEach((t, i) => {
@@ -133,13 +148,21 @@ export async function context(loadData = true, allowPasswordChange = false) {
       a.score = score;
     }
   }
-  const user = { ...actual };
+  const user: Row = {
+    ...actual,
+    role: isOwner ? actual.role : institutionalRole,
+    systemPrincipal: isOwner,
+    institutionalRole: isOwner ? 'STUDENT' : institutionalRole,
+  };
   user.accessConfig = rolePrivileges;
   return {
     auth,
     isOwner,
     actual,
     user,
+    institutionalRoles,
+    institutionalRole,
+    systemPrincipal: isOwner,
     data,
     rolePrivileges,
     sessionHash: session ? await digest(session) : '',
@@ -151,6 +174,9 @@ export function payload(c: Context) {
   return {
     user: c.user,
     owner: c.isOwner,
+    systemPrincipal: c.systemPrincipal,
+    institutionalRoles: c.institutionalRoles,
+    institutionalRole: c.institutionalRole,
     actualName: c.actual.name,
     demo: !!c.user.demo,
     demoUsers: c.isOwner
@@ -868,6 +894,25 @@ export async function save(c: Context, t: string, input: Row) {
       );
     }
     if (previous) extra.push(stmt('DELETE FROM loginSessions WHERE userId=?', [r.id]));
+    if (
+      r.role !== 'SUPER_ADMIN' &&
+      r.role !== 'TREASURER' &&
+      (!previous || previous.role !== r.role)
+    ) {
+      if (previous)
+        extra.push(
+          stmt(
+            "UPDATE userRoles SET active=0,revokedAt=? WHERE userId=? AND role=?",
+            [new Date().toISOString(), r.id, previous.role],
+          ),
+        );
+      extra.push(
+        stmt(
+          'INSERT INTO userRoles(userId,role,active,grantedBy,grantedAt,revokedAt) VALUES(?,?,1,?,?,NULL) ON CONFLICT(userId,role) DO UPDATE SET active=1,revokedAt=NULL',
+          [r.id, r.role, c.user.id, new Date().toISOString()],
+        ),
+      );
+    }
     if (!previous && r.role === 'STUDENT' && r.batchId)
       for (const course of d.offerings.filter((o) => o.batchId === r.batchId && o.active !== 0))
         extra.push(

@@ -1,8 +1,10 @@
 import { canDeleteAnnouncement } from './announcement-access';
 import { permitted, departmentAccess, RolePrivilegesConfig } from './privileges';
 import { Data, Row } from '@/lib/lms/types';
-export const broad = (u: Row) => ['ADMIN', 'PRINCIPAL', 'DIRECTOR', 'SUPER_ADMIN'].includes(u.role);
+export const broad = (u: Row) =>
+  !!u.systemPrincipal || ['ADMIN', 'PRINCIPAL', 'DIRECTOR', 'SUPER_ADMIN'].includes(u.role);
 export const manager = (u: Row) =>
+  !!u.systemPrincipal ||
   ['ADMIN', 'PRINCIPAL', 'HOD'].includes(u.role) ||
   permitted(u, 'academic') ||
   permitted(u, 'timetable') ||

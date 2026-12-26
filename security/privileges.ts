@@ -397,7 +397,7 @@ export function isValidPrivilege(key: string, roleConfig?: RolePrivilegesConfig)
 }
 
 export function permitted(u: Row, key: string, roleConfig?: RolePrivilegesConfig): boolean {
-  if (u.role === 'SUPER_ADMIN') return true;
+  if (u.systemPrincipal || u.role === 'SUPER_ADMIN') return true;
   if (u.role === 'ADMIN' && ownerOnlyPrivileges.has(key)) return false;
   roleConfig = roleConfig || u.accessConfig;
   if (!supportsPrivilege(u.role, key)) return false;

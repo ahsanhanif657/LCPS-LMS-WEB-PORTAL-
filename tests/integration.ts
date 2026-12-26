@@ -138,7 +138,8 @@ await test('multi-role foundation policy and additive backfill preserve legacy r
   assert.equal(isApprovedRoleSet(['TEACHER', 'STUDENT']), true);
   assert.equal(isApprovedRoleSet(['HOD', 'TEACHER']), true);
   assert.equal(isApprovedRoleSet(['SUPER_ADMIN', 'STUDENT']), false);
-  assert.equal(isApprovedRoleSet(['ADMIN', 'STUDENT', 'TEACHER']), false);
+  assert.equal(isApprovedRoleSet(['TREASURER']), false);
+  assert.equal(isApprovedRoleSet(['ADMIN', 'STUDENT', 'TEACHER']), true);
   assert.equal(isApprovedRoleSet(['STUDENT', 'STUDENT']), false);
   assert.equal(isApprovedRoleSet(['STUDENT', 'NOT_A_ROLE']), false);
 
@@ -250,7 +251,7 @@ await test('multi-role foundation policy and additive backfill preserve legacy r
     assert.equal(
       (await stmt('SELECT role FROM userRoles WHERE userId=?', [ownerBefore.id]).first<Row>())
         ?.role,
-      'SUPER_ADMIN',
+      'STUDENT',
     );
     assert.equal(
       (
@@ -300,13 +301,17 @@ await test('multi-role foundation policy and additive backfill preserve legacy r
       'institution',
     );
     assert.equal(
-      (await stmt('SELECT role FROM userRoles WHERE userId=?', [ids.treasurer]).first<Row>())?.role,
-      'TREASURER',
+      (
+        await stmt('SELECT count(*) AS count FROM userRoles WHERE userId=?', [
+          ids.treasurer,
+        ]).first<Row>()
+      )?.count,
+      0,
     );
     assert.equal(
       (await stmt('SELECT active FROM userRoles WHERE userId=?', [ids.inactive]).first<Row>())
         ?.active,
-      1,
+      0,
     );
     assert.equal(
       (await stmt('SELECT active FROM users WHERE id=?', [ids.inactive]).first<Row>())?.active,
@@ -350,6 +355,20 @@ await test('multi-role foundation policy and additive backfill preserve legacy r
       insert('userRoles', {
         userId: ids.student,
         role: 'NOT_A_ROLE',
+        active: 1,
+        grantedAt: '2026-01-01',
+      }).run(),
+    );
+    await insert('userRoles', {
+      userId: ids.admin,
+      role: 'TEACHER',
+      active: 1,
+      grantedAt: '2026-01-01',
+    }).run();
+    await rejects(() =>
+      insert('userRoles', {
+        userId: ids.treasurer,
+        role: 'TREASURER',
         active: 1,
         grantedAt: '2026-01-01',
       }).run(),

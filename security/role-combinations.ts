@@ -1,16 +1,54 @@
 import { roles } from '@/lib/lms/types';
 
-/**
- * Exact additional role sets approved for the initial multi-role rollout.
- * Single-role accounts remain valid. Unlisted combinations, including any
- * SUPER_ADMIN combination, require explicit review and a versioned code change.
- */
-const approvedRoleSets = new Set(['ADMIN+STUDENT', 'HOD+TEACHER', 'STUDENT+TEACHER']);
+export const institutionalRoles = [
+  'STUDENT',
+  'TEACHER',
+  'HOD',
+  'PRINCIPAL',
+  'DIRECTOR',
+  'ADMIN',
+  'EXAMINATION_CONTROLLER',
+  'REGISTRAR',
+] as const;
+
+const institutionalRoleSet = new Set<string>(institutionalRoles);
+
+// Compatibility policy is pairwise and version-controlled. New roles are not
+// implicitly combinable: they require explicit entries here and in the
+// corresponding SQLite policy migration.
+const approvedPairs = [
+  ['ADMIN', 'STUDENT'],
+  ['ADMIN', 'TEACHER'],
+  ['ADMIN', 'HOD'],
+  ['ADMIN', 'PRINCIPAL'],
+  ['ADMIN', 'DIRECTOR'],
+  ['TEACHER', 'STUDENT'],
+  ['HOD', 'TEACHER'],
+  ['HOD', 'STUDENT'],
+  ['HOD', 'PRINCIPAL'],
+  ['HOD', 'ADMIN'],
+  ['PRINCIPAL', 'STUDENT'],
+  ['PRINCIPAL', 'TEACHER'],
+  ['DIRECTOR', 'PRINCIPAL'],
+  ['DIRECTOR', 'HOD'],
+  ['EXAMINATION_CONTROLLER', 'ADMIN'],
+  ['EXAMINATION_CONTROLLER', 'PRINCIPAL'],
+  ['REGISTRAR', 'ADMIN'],
+  ['REGISTRAR', 'PRINCIPAL'],
+] as const;
+
+const approvedPairSet = new Set(
+  approvedPairs.map(([left, right]) => [...[left, right]].sort().join('+')),
+);
 
 export function isApprovedRoleSet(input: readonly string[]): boolean {
-  if (!input.length || new Set(input).size !== input.length) return false;
-  if (input.some((role) => !roles.includes(role as (typeof roles)[number]))) return false;
-  if (input.length === 1) return true;
-  if (input.length !== 2) return false;
-  return approvedRoleSets.has([...input].sort().join('+'));
+  const unique = [...new Set(input)];
+  if (!unique.length || unique.length !== input.length) return false;
+  if (unique.some((role) => !institutionalRoleSet.has(role))) return false;
+  if (unique.includes('SUPER_ADMIN') || unique.includes('TREASURER')) return false;
+  if (unique.length === 1) return true;
+  for (let i = 0; i < unique.length; i++)
+    for (let j = i + 1; j < unique.length; j++)
+      if (!approvedPairSet.has([unique[i], unique[j]].sort().join('+'))) return false;
+  return true;
 }

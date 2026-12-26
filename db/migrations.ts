@@ -61,10 +61,10 @@ export const supplementalMigrations = [
 export const multiRoleFoundationBackfillStatements = [
   `INSERT INTO userRoles (userId, role, active, grantedBy, grantedAt, revokedAt)
    SELECT u.id,
-          CASE WHEN u.id=(SELECT value FROM settings WHERE key='owner') AND u.role='ADMIN' THEN 'SUPER_ADMIN' ELSE u.role END,
-          1, NULL, u.createdAt, NULL
+          CASE WHEN u.id=(SELECT value FROM settings WHERE key='owner') THEN 'STUDENT' ELSE u.role END,
+          u.active, NULL, u.createdAt, NULL
    FROM users u
-   WHERE u.role IN ('STUDENT','TEACHER','HOD','PRINCIPAL','DIRECTOR','ADMIN','SUPER_ADMIN','TREASURER','EXAMINATION_CONTROLLER','REGISTRAR')
+   WHERE u.role IN ('STUDENT','TEACHER','HOD','PRINCIPAL','DIRECTOR','ADMIN','SUPER_ADMIN','EXAMINATION_CONTROLLER','REGISTRAR')
      AND NOT EXISTS (SELECT 1 FROM settings WHERE key='multi_role_foundation_backfill_0016')
    ON CONFLICT(userId, role) DO NOTHING`,
   `INSERT INTO studentProfiles (userId, departmentId, programId, sessionId, batchId, studentIdentifier)
@@ -106,7 +106,7 @@ const multiRoleMigration = {
   statements: [
     `CREATE TABLE "userRoles" (
       "userId" TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-      "role" TEXT NOT NULL CHECK ("role" IN ('STUDENT','TEACHER','HOD','PRINCIPAL','DIRECTOR','ADMIN','SUPER_ADMIN','TREASURER','EXAMINATION_CONTROLLER','REGISTRAR')),
+      "role" TEXT NOT NULL CHECK ("role" IN ('STUDENT','TEACHER','HOD','PRINCIPAL','DIRECTOR','ADMIN','SUPER_ADMIN','EXAMINATION_CONTROLLER','REGISTRAR')),
       "active" INTEGER NOT NULL DEFAULT 1 CHECK ("active" IN (0,1)),
       "grantedBy" TEXT,
       "grantedAt" TEXT NOT NULL,
@@ -114,6 +114,52 @@ const multiRoleMigration = {
       PRIMARY KEY ("userId", "role")
     )`,
     'CREATE INDEX "user_roles_active_lookup" ON userRoles(role, active, userId)',
+    `CREATE TRIGGER "user_roles_treasurer_guard" BEFORE INSERT ON "userRoles"
+     WHEN NEW.role='TREASURER'
+     BEGIN
+       SELECT RAISE(ABORT,'Treasurer is managed by its separate portal.');
+     END`,
+    `CREATE TRIGGER "user_roles_combination_insert_guard" BEFORE INSERT ON "userRoles"
+     WHEN NEW.active=1 AND (
+       (SELECT COUNT(*) FROM (SELECT role FROM userRoles WHERE userId=NEW.userId AND active=1 UNION SELECT NEW.role))>2
+       OR (
+         (SELECT COUNT(*) FROM (SELECT role FROM userRoles WHERE userId=NEW.userId AND active=1 UNION SELECT NEW.role))=2
+         AND NOT (
+           ((SELECT COUNT(*) FROM (SELECT role FROM userRoles WHERE userId=NEW.userId AND active=1 UNION SELECT NEW.role) WHERE role='ADMIN')=1
+            AND (SELECT COUNT(*) FROM (SELECT role FROM userRoles WHERE userId=NEW.userId AND active=1 UNION SELECT NEW.role) WHERE role='STUDENT')=1)
+           OR ((SELECT COUNT(*) FROM (SELECT role FROM userRoles WHERE userId=NEW.userId AND active=1 UNION SELECT NEW.role) WHERE role='TEACHER')=1
+            AND (SELECT COUNT(*) FROM (SELECT role FROM userRoles WHERE userId=NEW.userId AND active=1 UNION SELECT NEW.role) WHERE role='STUDENT')=1)
+           OR ((SELECT COUNT(*) FROM (SELECT role FROM userRoles WHERE userId=NEW.userId AND active=1 UNION SELECT NEW.role) WHERE role='HOD')=1
+            AND (SELECT COUNT(*) FROM (SELECT role FROM userRoles WHERE userId=NEW.userId AND active=1 UNION SELECT NEW.role) WHERE role='TEACHER')=1)
+         )
+       )
+     )
+     BEGIN
+       SELECT RAISE(ABORT,'Unapproved role combination.');
+     END`,
+    `CREATE TRIGGER "user_roles_role_change_guard" BEFORE UPDATE OF role ON "userRoles"
+     WHEN OLD.role<>NEW.role
+     BEGIN
+       SELECT RAISE(ABORT,'Role membership keys cannot be changed; revoke and create a membership instead.');
+     END`,
+    `CREATE TRIGGER "user_roles_combination_update_guard" BEFORE UPDATE OF active ON "userRoles"
+     WHEN NEW.active=1 AND (
+       (SELECT COUNT(*) FROM (SELECT role FROM userRoles WHERE userId=NEW.userId AND active=1 UNION SELECT NEW.role))>2
+       OR (
+         (SELECT COUNT(*) FROM (SELECT role FROM userRoles WHERE userId=NEW.userId AND active=1 UNION SELECT NEW.role))=2
+         AND NOT (
+           ((SELECT COUNT(*) FROM (SELECT role FROM userRoles WHERE userId=NEW.userId AND active=1 UNION SELECT NEW.role) WHERE role='ADMIN')=1
+            AND (SELECT COUNT(*) FROM (SELECT role FROM userRoles WHERE userId=NEW.userId AND active=1 UNION SELECT NEW.role) WHERE role='STUDENT')=1)
+           OR ((SELECT COUNT(*) FROM (SELECT role FROM userRoles WHERE userId=NEW.userId AND active=1 UNION SELECT NEW.role) WHERE role='TEACHER')=1
+            AND (SELECT COUNT(*) FROM (SELECT role FROM userRoles WHERE userId=NEW.userId AND active=1 UNION SELECT NEW.role) WHERE role='STUDENT')=1)
+           OR ((SELECT COUNT(*) FROM (SELECT role FROM userRoles WHERE userId=NEW.userId AND active=1 UNION SELECT NEW.role) WHERE role='HOD')=1
+            AND (SELECT COUNT(*) FROM (SELECT role FROM userRoles WHERE userId=NEW.userId AND active=1 UNION SELECT NEW.role) WHERE role='TEACHER')=1)
+         )
+       )
+     )
+     BEGIN
+       SELECT RAISE(ABORT,'Unapproved role combination.');
+     END`,
     `CREATE TABLE "userRolePermissions" (
       "userId" TEXT NOT NULL,
       "role" TEXT NOT NULL,
@@ -312,3 +358,97 @@ supplementalMigrations.push({
 });
 
 supplementalMigrations.push(multiRoleMigration);
+
+supplementalMigrations.push({
+  name: '0017_super_admin_institutional_separation.sql',
+  statements: [
+    'DROP TRIGGER IF EXISTS "user_roles_combination_insert_guard"',
+    'DROP TRIGGER IF EXISTS "user_roles_combination_update_guard"',
+    'DROP TRIGGER IF EXISTS "user_roles_treasurer_guard"',
+    'DROP TRIGGER IF EXISTS "user_roles_super_admin_institution_guard"',
+    'DROP TRIGGER IF EXISTS "user_roles_owner_institution_guard"',
+    'CREATE TABLE IF NOT EXISTS "institutionalRoles" ("role" TEXT PRIMARY KEY, "active" INTEGER NOT NULL DEFAULT 1 CHECK ("active" IN (0,1)))',
+    'CREATE TABLE IF NOT EXISTS "institutionalRoleCompatibility" ("roleA" TEXT NOT NULL, "roleB" TEXT NOT NULL, PRIMARY KEY ("roleA","roleB"), CHECK ("roleA"<"roleB"))',
+    `INSERT INTO "institutionalRoles" ("role") VALUES
+      ('STUDENT'),('TEACHER'),('HOD'),('PRINCIPAL'),('DIRECTOR'),('ADMIN'),
+      ('EXAMINATION_CONTROLLER'),('REGISTRAR')
+      ON CONFLICT("role") DO NOTHING`,
+    `INSERT INTO "institutionalRoleCompatibility" ("roleA","roleB") VALUES
+      ('ADMIN','STUDENT'),('ADMIN','TEACHER'),('ADMIN','HOD'),('ADMIN','PRINCIPAL'),('ADMIN','DIRECTOR'),
+      ('STUDENT','TEACHER'),('HOD','TEACHER'),('HOD','STUDENT'),('HOD','PRINCIPAL'),
+      ('PRINCIPAL','STUDENT'),('PRINCIPAL','TEACHER'),('DIRECTOR','PRINCIPAL'),('DIRECTOR','HOD'),
+      ('ADMIN','EXAMINATION_CONTROLLER'),('EXAMINATION_CONTROLLER','PRINCIPAL'),
+      ('ADMIN','REGISTRAR'),('PRINCIPAL','REGISTRAR')
+      ON CONFLICT("roleA","roleB") DO NOTHING`,
+    `DELETE FROM "userRoles" WHERE "role"='SUPER_ADMIN' OR "role"='TREASURER'`,
+    `INSERT INTO "userRoles" ("userId","role","active","grantedBy","grantedAt","revokedAt")
+     SELECT "value",'STUDENT',1,NULL,
+            COALESCE((SELECT "createdAt" FROM "users" WHERE "id"=(SELECT "value" FROM "settings" WHERE "key"='owner')),(SELECT '1970-01-01')),
+            NULL
+     FROM "settings" WHERE "key"='owner'
+     ON CONFLICT("userId","role") DO UPDATE SET "active"=1,"revokedAt"=NULL`,
+    `INSERT INTO "studentProfiles" ("userId","departmentId","programId","sessionId","batchId","studentIdentifier")
+     SELECT u.id,u.departmentId,u.programId,u.sessionId,u.batchId,u.identifier
+     FROM users u
+     JOIN settings s ON s.key='owner' AND s.value=u.id
+     JOIN departments d ON d.id=u.departmentId
+     JOIN programs p ON p.id=u.programId AND p.departmentId=u.departmentId
+     JOIN sessions ss ON ss.id=u.sessionId
+     JOIN batches b ON b.id=u.batchId AND b.departmentId=u.departmentId AND b.programId=u.programId AND b.sessionId=u.sessionId
+     ON CONFLICT("userId") DO UPDATE SET "departmentId"=excluded."departmentId","programId"=excluded."programId","sessionId"=excluded."sessionId","batchId"=excluded."batchId","studentIdentifier"=excluded."studentIdentifier"`,
+    `UPDATE "loginSessions" SET "activeRole"='STUDENT'
+     WHERE "userId"=(SELECT "value" FROM "settings" WHERE "key"='owner')`,
+    `CREATE TRIGGER "user_roles_super_admin_institution_guard" BEFORE INSERT ON "userRoles"
+     WHEN NEW.role='SUPER_ADMIN' OR NEW.role='TREASURER'
+     BEGIN SELECT RAISE(ABORT,'System roles cannot be institutional memberships.'); END`,
+    `CREATE TRIGGER "user_roles_super_admin_institution_update_guard" BEFORE UPDATE ON "userRoles"
+     WHEN NEW.role='SUPER_ADMIN' OR NEW.role='TREASURER'
+     BEGIN SELECT RAISE(ABORT,'System roles cannot be institutional memberships.'); END`,
+    `CREATE TRIGGER "user_roles_owner_institution_insert_guard" BEFORE INSERT ON "userRoles"
+     WHEN NEW.userId=(SELECT value FROM settings WHERE key='owner') AND (NEW.role!='STUDENT' OR NEW.active!=1)
+     BEGIN SELECT RAISE(ABORT,'The owner is limited to Student as its institutional role.'); END`,
+    `CREATE TRIGGER "user_roles_owner_institution_update_guard" BEFORE UPDATE ON "userRoles"
+     WHEN OLD.userId=(SELECT value FROM settings WHERE key='owner') AND (NEW.role!='STUDENT' OR NEW.active!=1)
+     BEGIN SELECT RAISE(ABORT,'The owner Student membership cannot be revoked or changed.'); END`,
+    `CREATE TRIGGER "user_roles_compatibility_insert_guard" BEFORE INSERT ON "userRoles"
+     WHEN NEW.active=1 AND NEW.role NOT IN ('SUPER_ADMIN','TREASURER') AND EXISTS (
+       SELECT 1 FROM (
+         SELECT role FROM userRoles WHERE userId=NEW.userId AND active=1
+         UNION SELECT NEW.role
+       ) a JOIN (
+         SELECT role FROM userRoles WHERE userId=NEW.userId AND active=1
+         UNION SELECT NEW.role
+       ) b ON a.role<b.role
+       LEFT JOIN institutionalRoleCompatibility c ON c.roleA=a.role AND c.roleB=b.role
+       WHERE c.roleA IS NULL
+     )
+     BEGIN SELECT RAISE(ABORT,'Unapproved institutional role combination.'); END`,
+    `CREATE TRIGGER "user_roles_compatibility_update_guard" BEFORE UPDATE OF "active" ON "userRoles"
+     WHEN NEW.active=1 AND NEW.role NOT IN ('SUPER_ADMIN','TREASURER') AND EXISTS (
+       SELECT 1 FROM (
+         SELECT role FROM userRoles WHERE userId=NEW.userId AND active=1
+         UNION SELECT NEW.role
+       ) a JOIN (
+         SELECT role FROM userRoles WHERE userId=NEW.userId AND active=1
+         UNION SELECT NEW.role
+       ) b ON a.role<b.role
+       LEFT JOIN institutionalRoleCompatibility c ON c.roleA=a.role AND c.roleB=b.role
+       WHERE c.roleA IS NULL
+     )
+     BEGIN SELECT RAISE(ABORT,'Unapproved institutional role combination.'); END`,
+    `CREATE TRIGGER "login_sessions_active_role_insert_guard" BEFORE INSERT ON "loginSessions"
+     WHEN NEW.activeRole IS NOT NULL AND NOT (
+       (NEW.userId=(SELECT value FROM settings WHERE key='owner') AND NEW.activeRole='STUDENT')
+       OR EXISTS (SELECT 1 FROM userRoles r WHERE r.userId=NEW.userId AND r.role=NEW.activeRole AND r.active=1)
+     )
+     BEGIN SELECT RAISE(ABORT,'Active role is not an active institutional membership.'); END`,
+    `CREATE TRIGGER "login_sessions_active_role_update_guard" BEFORE UPDATE OF "activeRole" ON "loginSessions"
+     WHEN NEW.activeRole IS NOT NULL AND NOT (
+       (NEW.userId=(SELECT value FROM settings WHERE key='owner') AND NEW.activeRole='STUDENT')
+       OR EXISTS (SELECT 1 FROM userRoles r WHERE r.userId=NEW.userId AND r.role=NEW.activeRole AND r.active=1)
+     )
+     BEGIN SELECT RAISE(ABORT,'Active role is not an active institutional membership.'); END`,
+    `INSERT INTO "settings" ("key","value") VALUES ('super_admin_separation_0017','complete')
+     ON CONFLICT("key") DO UPDATE SET "value"='complete'`,
+  ],
+});
