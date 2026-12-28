@@ -11,7 +11,11 @@ export async function portalEnhancementAction(c: Context, body: Row) {
   const u = c.user,
     d = c.data;
   if (body.action === 'socialAccountNames') {
-    check(u.role === 'SUPER_ADMIN', 'Only the college owner can update account labels.', 403);
+    check(
+      u.role === 'SUPER_ADMIN' && u.systemPrincipal === true,
+      'Only the college owner can update account labels.',
+      403,
+    );
     check(
       Array.isArray(body.names) &&
         body.names.length === 5 &&

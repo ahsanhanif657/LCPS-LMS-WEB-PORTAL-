@@ -5,7 +5,8 @@ import { stmt } from './service';
 export function dataQueries(user: Row) {
   const dept = departmentAccess(user);
   const broad =
-    ['ADMIN', 'PRINCIPAL', 'DIRECTOR', 'SUPER_ADMIN'].includes(user.role) ||
+    (user.role === 'SUPER_ADMIN' && user.systemPrincipal === true) ||
+    ['ADMIN', 'PRINCIPAL', 'DIRECTOR'].includes(user.role) ||
     permitted(user, 'exams');
   const offeringSql = broad
     ? 'SELECT id FROM offerings'
@@ -78,7 +79,7 @@ export function dataQueries(user: Row) {
     }
     if (table === 'audit')
       return stmt(
-        user.role === 'SUPER_ADMIN'
+        user.role === 'SUPER_ADMIN' && user.systemPrincipal === true
           ? 'SELECT * FROM (SELECT * FROM audit ORDER BY createdAt DESC LIMIT 150) ORDER BY createdAt'
           : 'SELECT * FROM audit WHERE 0',
       );

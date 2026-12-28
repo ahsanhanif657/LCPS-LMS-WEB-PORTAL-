@@ -157,6 +157,7 @@ export async function context(loadData = true, allowPasswordChange = false) {
     role: isOwner
       ? ownerActiveRole
       : institutionalRole,
+    systemPrincipal: isOwner && ownerActiveRole === 'SUPER_ADMIN',
   };
   const data: Data = {};
   const loaded = loadData ? await db().batch(dataQueries(effectiveDataPrincipal)) : [];
@@ -1288,7 +1289,10 @@ export async function remove(c: Context, t: string, id: string) {
       'You may only manage results within your authorized department or subjects.',
     );
   if (t === 'attendance')
-    assert(u.role === 'SUPER_ADMIN', 'Attendance records must be corrected, not deleted.');
+    assert(
+      u.role === 'SUPER_ADMIN' && u.systemPrincipal === true,
+      'Attendance records must be corrected, not deleted.',
+    );
   const writes: ReturnType<typeof stmt>[] = [];
   let timetableFileId: string | null = null;
   if (t === 'timetableFiles') {

@@ -2,10 +2,10 @@ import { canDeleteAnnouncement } from './announcement-access';
 import { permitted, departmentAccess, RolePrivilegesConfig } from './privileges';
 import { Data, Row } from '@/lib/lms/types';
 export const broad = (u: Row) =>
-  u.role === 'SUPER_ADMIN' ||
+  (u.role === 'SUPER_ADMIN' && u.systemPrincipal === true) ||
   ['ADMIN', 'PRINCIPAL', 'DIRECTOR'].includes(u.role);
 export const manager = (u: Row) =>
-  u.role === 'SUPER_ADMIN' ||
+  (u.role === 'SUPER_ADMIN' && u.systemPrincipal === true) ||
   ['ADMIN', 'PRINCIPAL', 'HOD'].includes(u.role) ||
   permitted(u, 'academic') ||
   permitted(u, 'timetable') ||
@@ -67,7 +67,7 @@ export function studentManageAllowed(u: Row, st: Row, d: Data): boolean {
   return st.role === 'STUDENT' && st.departmentId === u.departmentId;
 }
 export function accountManageAllowed(u: Row, target: Row): boolean {
-  if (u.role === 'SUPER_ADMIN') return true;
+  if (u.role === 'SUPER_ADMIN' && u.systemPrincipal === true) return true;
   if (u.role === 'ADMIN') return ['STUDENT', 'TEACHER'].includes(target.role);
   if (permitted(u, 'senior_accounts')) return true;
   return (
@@ -135,7 +135,7 @@ export function scopedData(u: Row, d: Data, config?: RolePrivilegesConfig): Data
   const fullUsers = d.users.filter(
     (v) =>
       u.role === 'ADMIN' ||
-      u.role === 'SUPER_ADMIN' ||
+      (u.role === 'SUPER_ADMIN' && u.systemPrincipal === true) ||
       (broad(u) && u.role !== 'PRINCIPAL') ||
       permitted(u, 'manage_access', config) ||
       v.id === u.id ||
@@ -264,7 +264,9 @@ export function scopedData(u: Row, d: Data, config?: RolePrivilegesConfig): Data
   const visibleSubjectIds = new Set(out.subjects.map((s) => s.id));
   out.subjectPrograms = (d.subjectPrograms || []).filter((r) => visibleSubjectIds.has(r.subjectId));
   out.subjectSessions = (d.subjectSessions || []).filter((r) => visibleSubjectIds.has(r.subjectId));
-  out.hodScopes = d.hodScopes.filter((x) => u.role === 'SUPER_ADMIN' || x.userId === u.id);
+  out.hodScopes = d.hodScopes.filter(
+    (x) => (u.role === 'SUPER_ADMIN' && u.systemPrincipal === true) || x.userId === u.id,
+  );
   out.resultFiles = d.resultFiles.filter((r) => ids.has(r.offeringId));
   out.assessmentPolicies = d.assessmentPolicies.filter(
     (r) => broad(u) || r.departmentId === u.departmentId,
@@ -336,7 +338,7 @@ export function scopedData(u: Row, d: Data, config?: RolePrivilegesConfig): Data
     (t) =>
       permitted(u, 'view_teacherTasks', config) &&
       (u.role === 'ADMIN' ||
-        u.role === 'SUPER_ADMIN' ||
+        (u.role === 'SUPER_ADMIN' && u.systemPrincipal === true) ||
         t.userId === u.id ||
         (permitted(u, 'task_assign', config) && (broad(u) || t.departmentId === u.departmentId))),
   );
@@ -387,7 +389,10 @@ export function scopedData(u: Row, d: Data, config?: RolePrivilegesConfig): Data
     out.attempts = out.attempts.filter((r) => out.quizzes.some((a) => a.id === r.quizId));
     out.progress = out.progress.filter((r) => out.materials.some((a) => a.id === r.materialId));
   }
-  out.audit = u.role === 'SUPER_ADMIN' ? d.audit.slice(-150).reverse() : [];
+  out.audit =
+    u.role === 'SUPER_ADMIN' && u.systemPrincipal === true
+      ? d.audit.slice(-150).reverse()
+      : [];
   for (const key of [
     'attendance',
     'assignments',

@@ -78,7 +78,12 @@ async function ctx(id = 'lcps-administrator') {
       personalEntries: (await stmt('SELECT * FROM personalEntries WHERE userId=?', [id]).all<Row>())
         .results,
     },
-    user: { ...c.data.users.find((u) => u.id === id)!, accessConfig: c.rolePrivileges },
+    user: {
+      ...c.data.users.find((u) => u.id === id)!,
+      accessConfig: c.rolePrivileges,
+      systemPrincipal:
+        id === 'lcps-administrator' ? c.systemPrincipal : c.data.users.find((u) => u.id === id)?.systemPrincipal,
+    },
   };
 }
 async function rejects(fn: () => Promise<unknown>, regex?: RegExp) {
@@ -470,7 +475,13 @@ await test('college owner remains Super Admin and alone grants Admin and Directo
   const owner = await ctx();
   assert.equal(owner.user.role, 'SUPER_ADMIN');
   assert.equal(owner.isOwner, true);
+  assert.equal(owner.user.systemPrincipal, true);
   assert.equal(permitted(owner.user, 'manage_access', owner.rolePrivileges), true);
+  assert.equal(permitted({ role: 'SUPER_ADMIN', systemPrincipal: false }, 'manage_access'), false);
+  assert.equal(permitted({ role: 'SUPER_ADMIN' }, 'manage_access'), false);
+  assert.equal(permitted({ role: 'STUDENT', systemPrincipal: true }, 'manage_access'), false);
+  assert.deepEqual(scopedData({ role: 'SUPER_ADMIN', systemPrincipal: false } as any, owner.data).audit, []);
+  assert.equal(scopedData(owner.user, owner.data).audit.length > 0, true);
   assert.equal(permitted({ role: 'ADMIN' }, 'materials'), true);
   assert.equal(permitted({ role: 'ADMIN' }, 'manage_access'), false);
   assert.equal(permitted({ role: 'ADMIN' }, 'system_settings'), false);
