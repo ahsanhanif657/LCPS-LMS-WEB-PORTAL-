@@ -99,8 +99,20 @@ async function pendingLegacyMigrations() {
       "SELECT 1 FROM settings WHERE key='super_admin_separation_0017' LIMIT 1",
     )
     ).rows.length > 0;
+  const ownerDualPortalComplete =
+    (await hasObject('table', 'settings')) &&
+    (
+    await sqlClient().execute(
+      "SELECT 1 FROM settings WHERE key='owner_dual_portal_sessions_0018' LIMIT 1",
+    )
+    ).rows.length > 0;
   for (const migration of [...migrations, ...supplementalMigrations])
     for (const statement of migration.statements) {
+    if (
+      migration.name === '0018_owner_dual_portal_sessions.sql' &&
+      ownerDualPortalComplete
+    )
+      continue;
     if (migration.name === '0017_super_admin_institutional_separation.sql' &&
         superAdminSeparationComplete)
       continue;

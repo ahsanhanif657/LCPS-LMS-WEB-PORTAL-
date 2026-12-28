@@ -1,7 +1,6 @@
 'use client';
 import { Data, Row } from '@/lib/lms/types';
 import { SubjectArt } from './subject-art';
-import { ProfilePhoto } from './profile-extras';
 export function SubjectCard({
   offering: o,
   data,
@@ -49,7 +48,14 @@ export function SubjectCard({
           <small>
             {s.credits || '—'} CREDIT HOURS · {b.name}
           </small>
-          <h3>{s.name}</h3>
+          <div className="subject-title-row">
+            <h3>{s.name}</h3>
+            {teachers.length > 0 && (
+              <small className="subject-card-teachers">
+                ({teachers.map((teacher) => teacher.name).join(' · ')})
+              </small>
+            )}
+          </div>
           <span className="subject-type-badge">
             {s.subjectType === 'Lab'
               ? 'Lab · 20 marks'
@@ -60,14 +66,6 @@ export function SubjectCard({
         </div>
       </button>
       <div className="subject-body">
-        <div className="subject-teachers">
-          {teachers.map((t) => (
-            <div className="subject-teacher" key={t.id}>
-              <ProfilePhoto user={t} />
-              <span>{t.name}</span>
-            </div>
-          ))}
-        </div>
         {lectures.length > 0 ? (
           <div className="table-wrap">
             <table className="compact-schedule">

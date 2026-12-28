@@ -58,8 +58,26 @@ export async function POST(req: NextRequest) {
       const c = await context(false, true);
       const target = typeof body.role === 'string' ? body.role : '';
       if (c.isOwner) {
-        if (target !== 'STUDENT')
-          throw new AppError('The owner can only use Student as its institutional role.', 403);
+        if (!['SUPER_ADMIN', 'STUDENT'].includes(target))
+          throw new AppError('That portal is unavailable to the owner.', 403);
+        if (target === 'STUDENT') {
+          const ready = await stmt(
+            `SELECT 1
+             FROM users u
+             JOIN userRoles r ON r.userId=u.id AND r.role='STUDENT' AND r.active=1
+             JOIN studentProfiles sp ON sp.userId=u.id
+             JOIN departments d ON d.id=u.departmentId AND d.active!=0
+             JOIN programs p ON p.id=u.programId AND p.departmentId=u.departmentId AND p.active!=0
+             JOIN sessions s ON s.id=u.sessionId AND s.active!=0
+             JOIN batches b ON b.id=u.batchId AND b.departmentId=u.departmentId
+               AND b.programId=u.programId AND b.sessionId=u.sessionId AND b.active!=0
+             WHERE u.id=? AND u.departmentId IS NOT NULL AND u.programId IS NOT NULL
+               AND u.sessionId IS NOT NULL AND u.batchId IS NOT NULL
+             LIMIT 1`,
+            [c.actual.id],
+          ).first();
+          if (!ready) throw new AppError('Complete the owner Student enrollment first.', 403);
+        }
       } else {
         const membership = await stmt(
           'SELECT role FROM userRoles WHERE userId=? AND role=? AND active=1',
@@ -70,7 +88,7 @@ export async function POST(req: NextRequest) {
       const value = jar.get('lcps_session')?.value;
       if (!value) throw new AppError('Session is unavailable.', 401);
       await stmt('UPDATE loginSessions SET activeRole=? WHERE tokenHash=?', [
-        c.isOwner ? 'STUDENT' : target,
+        target,
         await digest(value),
       ]).run();
       return NextResponse.json({ ok: true });
@@ -90,7 +108,7 @@ export async function POST(req: NextRequest) {
       throw new AppError('Invalid username or password.', 401);
     const owner = await stmt("SELECT value FROM settings WHERE key='owner'").first<{ value: string }>();
     let activeRole = user.role;
-    if (owner?.value === user.id) activeRole = 'STUDENT';
+    if (owner?.value === user.id) activeRole = 'SUPER_ADMIN';
     else {
       const membership = await stmt(
         'SELECT role FROM userRoles WHERE userId=? AND active=1 AND role=?',

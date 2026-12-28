@@ -756,6 +756,29 @@ svg {
   box-shadow: 0 8px 20px #26374610;
 }
 /* Compact shared subject cards */
+.hierarchy-box-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 12px;
+}
+
+.hierarchy-box {
+  min-height: 72px;
+  border: 1px solid #dbe3e8;
+  border-radius: 12px;
+  background: #fff;
+  color: #263238;
+  font-weight: 700;
+  padding: 14px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.hierarchy-box:hover {
+  border-color: #85aaa1;
+  background: #f7fbfa;
+}
+
 .shared-subject-card {
   min-height: 0;
   height: auto;
@@ -797,6 +820,23 @@ svg {
   justify-content: space-between;
   gap: 8px;
   flex-wrap: wrap;
+}
+
+.shared-subject-card .subject-card-teachers {
+  display: inline;
+  color: #64748b;
+  font-weight: 600;
+}
+
+.shared-subject-card .subject-title-row {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.shared-subject-card .subject-title-row h3 {
+  margin: 0;
 }
 
 @media (max-width: 600px) {

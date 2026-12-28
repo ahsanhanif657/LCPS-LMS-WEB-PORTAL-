@@ -53,6 +53,7 @@ export const forms: Record<string, Field[]> = {
     ref('sessionId', 'Academic session', 'sessions', true),
     ref('batchId', 'Student batch', 'batches', true),
     f('identifier', 'Student / employee ID', 'text', { required: false }),
+    f('semester', 'Semester', 'number', { required: false }),
     f('phone', 'Phone', 'tel', { required: false }),
     active,
   ],

@@ -503,7 +503,7 @@ export default function Portal() {
     u: Row = { ...p.user, accessConfig: rolePrivileges },
     manage = manager(u),
     teacher = ['TEACHER', 'HOD'].includes(u.role),
-    student = u.role === 'STUDENT' || u.institutionalRole === 'STUDENT',
+    student = u.role === 'STUDENT',
     admin = !!(u as Row & { systemPrincipal?: boolean }).systemPrincipal ||
       ['ADMIN', 'SUPER_ADMIN'].includes(u.role),
     canManageAccounts = permitted(u, 'users', rolePrivileges);
@@ -573,6 +573,23 @@ export default function Portal() {
         'timetable',
         'announcements',
       ]
+    : admin
+      ? [
+          'dashboard',
+          'users',
+          'academic',
+          'subjects',
+          'assignments',
+          'quizzes',
+          'attendance',
+          'results',
+          'timetable',
+          'announcements',
+          'discussions',
+          'reports',
+          'rolePrivileges',
+          'settings',
+        ]
     : u.role === 'PRINCIPAL'
       ? [
           'dashboard',
@@ -1810,19 +1827,25 @@ export default function Portal() {
       );
     if (!pageAllowed(u, page, rolePrivileges)) return <p className="panel">Access unavailable.</p>;
     if (
-      (student || admin) &&
+      (student || admin || ['HOD', 'PRINCIPAL', 'TEACHER'].includes(u.role)) &&
       ['materials', 'assignments', 'quizzes'].includes(page) &&
       !allData.offerings.some((o) => o.id === resourceOffering)
     )
-      return admin ? (
+      return admin || u.role === 'PRINCIPAL' ? (
         <AdminResourceSubjects
           key={page}
           data={allData}
           title={names[page]}
           onSelect={setResourceOffering}
+          user={u}
         />
       ) : (
-        <ResourceSubjects data={allData} title={names[page]} onSelect={setResourceOffering} />
+        <ResourceSubjects
+          data={allData}
+          title={names[page]}
+          onSelect={setResourceOffering}
+          user={u}
+        />
       );
     if (!pageAllowed(u, page, rolePrivileges))
       return (
@@ -1852,6 +1875,16 @@ export default function Portal() {
     if (page === 'myClass' && student)
       return <AcademicDirectory data={allData} user={u} mode="class" />;
     if (page === 'subjects')
+      if (!student && u.role !== 'TEACHER')
+        return (
+          <AcademicHierarchy
+            data={allData}
+            user={u}
+            mode="subjects"
+            onSubjectSelect={(offering) => setDetail({ entity: 'subject', record: offering })}
+          />
+        );
+      else
       return (
         <>
           <PageTitle
@@ -1892,7 +1925,9 @@ export default function Portal() {
             {d.offerings
               .filter(
                 (o) =>
-                  (u.role !== 'TEACHER' ||
+                  (u.role === 'HOD'
+                    ? o.teacherId === u.id || (!!o.coTeacherId && o.coTeacherId === u.id)
+                    : u.role !== 'TEACHER' ||
                     o.teacherId === u.id ||
                     (!!o.coTeacherId && o.coTeacherId === u.id)) &&
                   label('offerings', o.id).toLowerCase().includes(search.toLowerCase()),
@@ -2277,7 +2312,12 @@ export default function Portal() {
       );
     if (page === 'attendance' && admin)
       return !allData.offerings.some((o) => o.id === attendanceOffering) ? (
-        <AdminResourceSubjects data={allData} title="Attendance" onSelect={setAttendanceOffering} />
+        <AdminResourceSubjects
+          data={allData}
+          title="Attendance"
+          onSelect={setAttendanceOffering}
+          user={u}
+        />
       ) : (
         <>
           <button className="btn" onClick={() => setAttendanceOffering('')}>
@@ -2869,14 +2909,14 @@ export default function Portal() {
         <div className="workspace-label">
           {['TREASURER', 'EXAMINATION_CONTROLLER', 'REGISTRAR'].includes(u.role)
             ? 'MANAGEMENT · ' + u.role.replaceAll('_', ' ')
-            : u.institutionalRole === 'STUDENT'
-              ? 'STUDENT PORTAL'
-              : u.role === 'TEACHER'
-                ? 'TEACHING PORTAL'
-                : u.role === 'DIRECTOR'
-                  ? 'DIRECTOR OF COLLEGE'
-                  : u.role === 'SUPER_ADMIN'
-                    ? 'SUPER ADMINISTRATOR'
+            : u.role === 'SUPER_ADMIN'
+              ? 'SUPER ADMINISTRATOR'
+              : u.role === 'STUDENT'
+                ? 'STUDENT PORTAL'
+                : u.role === 'TEACHER'
+                  ? 'TEACHING PORTAL'
+                  : u.role === 'DIRECTOR'
+                    ? 'DIRECTOR OF COLLEGE'
                     : u.role === 'ADMIN'
                       ? 'ADMINISTRATOR'
                       : u.role}
@@ -3022,11 +3062,12 @@ export default function Portal() {
               <Bell size={19} />
               {d.announcements.length > 0 && <i />}
             </button>
-            {(p.institutionalRoles?.length ?? 0) > 1 && !p.owner && (
+            {(p.institutionalRoles?.length ?? 0) > 1 && (
               <select
                 aria-label="Active institutional role"
                 value={u.role}
                 onChange={(event) => void switchInstitutionalRole(event.target.value)}
+                hidden={!!p.owner && p.institutionalRoles?.length !== 2}
               >
                 {p.institutionalRoles?.map((role) => (
                   <option key={role} value={role}>
@@ -3140,6 +3181,19 @@ export default function Portal() {
           label={label}
           onClose={() => setForm(null)}
           onSave={async (record) => {
+            if (
+              form.entity === 'users' &&
+              record.id &&
+              record.id === u.id &&
+              u.systemPrincipal
+            ) {
+              await run({
+                action: 'ownerStudentEnrollment',
+                record,
+              });
+              setForm(null);
+              return;
+            }
             await run({ action: 'save', entity: form.entity, record });
             setForm(null);
           }}
@@ -4034,7 +4088,10 @@ function EntityForm({
         subjectType: 'Theory',
         hasLab: 0,
         resourceType: 'Document',
-        semester: 4,
+        semester:
+          d.batches.find((batch) => batch.id === record.batchId)?.semester ??
+          record.semester ??
+          4,
         maxMarks: 20,
         duration: 15,
         status: entity === 'attendance' ? 'Present' : 'Pending',
@@ -4250,7 +4307,19 @@ function EntityForm({
             if (
               entity === 'users' &&
               v.role !== 'STUDENT' &&
+              !(
+                record.id &&
+                record.id === u.id &&
+                u.systemPrincipal &&
+                ['departmentId', 'programId', 'sessionId', 'batchId'].includes(f.key)
+              ) &&
               ['batchId', 'programId', 'sessionId'].includes(f.key)
+            )
+              return null;
+            if (
+              entity === 'users' &&
+              f.key === 'semester' &&
+              !(record.id && record.id === u.id && u.systemPrincipal)
             )
               return null;
             if (entity === 'subjects' && f.key === 'hasLab' && v.subjectType === 'Lab') return null;
@@ -4258,7 +4327,12 @@ function EntityForm({
               f.required ||
               (entity === 'users' &&
                 v.role === 'STUDENT' &&
-                ['departmentId', 'programId', 'sessionId', 'batchId'].includes(f.key));
+                ['departmentId', 'programId', 'sessionId', 'batchId'].includes(f.key)) ||
+              (entity === 'users' &&
+                record.id &&
+                record.id === u.id &&
+                u.systemPrincipal &&
+                ['departmentId', 'programId', 'sessionId', 'batchId', 'identifier'].includes(f.key));
             const choices =
               f.key === 'role' && !permitted(u, 'senior_accounts', rolePrivileges)
                 ? ['STUDENT', 'TEACHER']
@@ -4394,6 +4468,15 @@ function EntityForm({
                         }));
                       else if (entity === 'users' && ['programId', 'sessionId'].includes(f.key))
                         setV((previous) => ({ ...previous, [f.key]: value, batchId: '' }));
+                      else if (entity === 'users' && f.key === 'batchId')
+                        setV((previous) => ({
+                          ...previous,
+                          batchId: value,
+                          semester:
+                            d.batches.find((batch) => batch.id === value)?.semester ??
+                            previous.semester ??
+                            '',
+                        }));
                       else if (entity === 'users' && f.key === 'role')
                         setV((previous) => ({
                           ...previous,
@@ -4511,6 +4594,7 @@ function EntityForm({
                 ) : (
                   <input
                     type={f.type || 'text'}
+                    disabled={entity === 'users' && f.key === 'semester'}
                     required={f.key === 'password' ? !record.id : required}
                     autoComplete={f.key === 'password' ? 'new-password' : undefined}
                     value={v[f.key] ?? ''}

@@ -13,7 +13,14 @@ import { reportOptions as downloadReport } from '@/lib/lms/export';
 import { timetableGrids } from '@/lib/lms/timetable-view';
 import { timetableExportOptions } from '@/lib/lms/timetable-export';
 import { TimetableFiles } from './timetable-files';
-type Mode = 'attendance' | 'results' | 'timetable' | 'enrollments' | 'offerings' | 'users';
+type Mode =
+  | 'attendance'
+  | 'results'
+  | 'timetable'
+  | 'enrollments'
+  | 'offerings'
+  | 'users'
+  | 'subjects';
 const title: Record<Mode, string> = {
   attendance: 'Attendance',
   results: 'Results',
@@ -21,6 +28,7 @@ const title: Record<Mode, string> = {
   enrollments: 'Student enrollment',
   offerings: 'Teaching assignments',
   users: 'Accounts',
+  subjects: 'Subjects',
 };
 const name = (data: Data, table: string, id: string) =>
   data[table]?.find((r) => r.id === id)?.name || 'Not specified';
@@ -175,6 +183,7 @@ export function AcademicHierarchy({
   refresh,
   onDeleteTimetable,
   onEditTimetable,
+  onSubjectSelect,
 }: {
   data: Data;
   user: Row;
@@ -182,18 +191,47 @@ export function AcademicHierarchy({
   refresh?: () => Promise<void>;
   onDeleteTimetable?: (file: Row) => void;
   onEditTimetable?: (row: Row) => void;
+  onSubjectSelect?: (offering: Row) => void;
 }) {
   const [departmentId, setDepartment] = useState(''),
+    [programId, setProgram] = useState(''),
+    [semester, setSemester] = useState(''),
     [sessionId, setSession] = useState(''),
+    [batchId, setBatch] = useState(''),
     [offeringId, setOffering] = useState(''),
     [studentId, setStudent] = useState('');
   const hod = user.role === 'HOD',
     department = data.departments.find((d) => d.id === (hod ? user.departmentId : departmentId));
-  const batches = department ? hierarchyBatches(data, user, department.id) : [];
-  const sessions = data.sessions.filter((s) => batches.some((b) => b.sessionId === s.id));
+  const departmentBatches = department ? hierarchyBatches(data, user, department.id) : [];
+  const programs = data.programs.filter(
+    (p) => p.departmentId === department?.id && departmentBatches.some((b) => b.programId === p.id),
+  );
+  const programBatches = programId
+    ? departmentBatches.filter((b) => b.programId === programId)
+    : [];
+  const semesters = [...new Set(programBatches.map((b) => String(b.semester)))].sort(
+    (a, b) => Number(a) - Number(b),
+  );
+  const semesterBatches = semester
+    ? programBatches.filter((b) => String(b.semester) === semester)
+    : [];
+  const sessions = data.sessions.filter((s) =>
+    semesterBatches.some((b) => b.sessionId === s.id),
+  );
+  const sessionBatches = sessionId
+    ? semesterBatches.filter((b) => b.sessionId === sessionId)
+    : [];
+  const batches = batchId ? sessionBatches.filter((b) => b.id === batchId) : sessionBatches;
   const session = sessions.find((s) => s.id === sessionId),
-    selectedBatches = session ? batches.filter((b) => b.sessionId === session.id) : [];
-  const offerings = data.offerings.filter((o) => selectedBatches.some((b) => b.id === o.batchId));
+    selectedBatches = batches;
+  const offerings = data.offerings.filter(
+    (o) =>
+      selectedBatches.some((b) => b.id === o.batchId) &&
+      (mode !== 'subjects' ||
+        user.role !== 'HOD' ||
+        o.teacherId === user.id ||
+        (!!o.coTeacherId && o.coTeacherId === user.id)),
+  );
   const offering = offerings.find((o) => o.id === offeringId),
     students = offering ? offeringStudents(data, offering.id) : [];
   const student = students.find((s) => s.id === studentId);
@@ -202,6 +240,8 @@ export function AcademicHierarchy({
       ? 'view_academic'
       : mode === 'users'
         ? 'reports'
+        : mode === 'subjects'
+          ? 'view_subjects'
         : 'view_' + mode;
   if (!permitted(user, allowedKey))
     return <p className="panel">Access to {title[mode].toLowerCase()} is disabled.</p>;
@@ -210,7 +250,17 @@ export function AcademicHierarchy({
     return `${name(data, 'subjects', o.subjectId)} · ${name(data, 'programs', b?.programId)} · ${b?.name || ''} · Semester ${b?.semester || ''}`;
   };
   const resetSession = () => {
+    setBatch('');
     setSession('');
+    setSemester('');
+    setOffering('');
+    setStudent('');
+  };
+  const resetAfterDepartment = () => {
+    setProgram('');
+    setBatch('');
+    setSession('');
+    setSemester('');
     setOffering('');
     setStudent('');
   };
@@ -267,7 +317,7 @@ export function AcademicHierarchy({
           className="btn"
           onClick={() => {
             if (!hod) setDepartment('');
-            resetSession();
+            resetAfterDepartment();
           }}
         >
           {title[mode]}
@@ -275,23 +325,39 @@ export function AcademicHierarchy({
         {department && (
           <>
             <span>›</span>
-            <button className="btn" onClick={resetSession}>
+            <button className="btn" onClick={resetAfterDepartment}>
               {department.name}
+            </button>
+          </>
+        )}
+        {programId && (
+          <>
+            <span>›</span>
+            <button className="btn" onClick={() => { setSemester(''); setSession(''); setBatch(''); setOffering(''); setStudent(''); }}>
+              {name(data, 'programs', programId)}
+            </button>
+          </>
+        )}
+        {semester && (
+          <>
+            <span>›</span>
+            <button className="btn" onClick={() => { setSession(''); setBatch(''); setOffering(''); setStudent(''); }}>
+              Semester {semester}
             </button>
           </>
         )}
         {session && (
           <>
             <span>›</span>
-            <button
-              className="btn"
-              onClick={() => {
-                setOffering('');
-                setStudent('');
-              }}
-            >
+            <button className="btn" onClick={() => { setBatch(''); setOffering(''); setStudent(''); }}>
               {session.name}
             </button>
+          </>
+        )}
+        {batchId && (
+          <>
+            <span>›</span>
+            <strong>{name(data, 'batches', batchId)}</strong>
           </>
         )}
         {offering && mode !== 'timetable' && (
@@ -319,7 +385,7 @@ export function AcademicHierarchy({
                 key={d.id}
                 onClick={() => {
                   setDepartment(d.id);
-                  resetSession();
+                    resetAfterDepartment();
                 }}
               >
                 {d.name}
@@ -328,10 +394,57 @@ export function AcademicHierarchy({
           </div>
           {!data.departments.length && <p>No departments available.</p>}
         </section>
+      ) : !programId ? (
+        <section className="panel operations-panel">
+          <h2>Select program</h2>
+          <p>{department.name}</p>
+          <div className="row gap" style={{ flexWrap: 'wrap' }}>
+            {programs.map((p) => (
+              <button
+                className="btn"
+                key={p.id}
+                onClick={() => {
+                  setProgram(p.id);
+                  setSemester('');
+                  setSession('');
+                  setBatch('');
+                  setOffering('');
+                  setStudent('');
+                }}
+              >
+                {p.name}
+              </button>
+            ))}
+          </div>
+          {!programs.length && <p>No programs are linked to batches in this department yet.</p>}
+        </section>
+      ) : !semester ? (
+        <section className="panel operations-panel">
+          <h2>Select semester</h2>
+          <p>{name(data, 'programs', programId)}</p>
+          <div className="row gap" style={{ flexWrap: 'wrap' }}>
+            {semesters.map((value) => (
+              <button
+                className="btn"
+                key={value}
+                onClick={() => {
+                  setSemester(value);
+                  setSession('');
+                  setBatch('');
+                  setOffering('');
+                  setStudent('');
+                }}
+              >
+                Semester {value}
+              </button>
+            ))}
+          </div>
+          {!semesters.length && <p>No semesters are available for this program.</p>}
+        </section>
       ) : !session ? (
         <section className="panel operations-panel">
           <h2>Select session</h2>
-          <p>{department.name}</p>
+          <p>{department.name} · {name(data, 'programs', programId)} · Semester {semester}</p>
           <div className="row gap" style={{ flexWrap: 'wrap' }}>
             {sessions.map((s) => (
               <button
@@ -339,6 +452,7 @@ export function AcademicHierarchy({
                 key={s.id}
                 onClick={() => {
                   setSession(s.id);
+                  setBatch('');
                   setOffering('');
                   setStudent('');
                 }}
@@ -348,6 +462,27 @@ export function AcademicHierarchy({
             ))}
           </div>
           {!sessions.length && <p>No sessions are linked to batches in this department yet.</p>}
+        </section>
+      ) : !batchId ? (
+        <section className="panel operations-panel">
+          <h2>Select batch</h2>
+          <p>{department.name} · {name(data, 'programs', programId)} · {session.name} · Semester {semester}</p>
+          <div className="row gap" style={{ flexWrap: 'wrap' }}>
+            {sessionBatches.map((b) => (
+              <button
+                className="btn"
+                key={b.id}
+                onClick={() => {
+                  setBatch(b.id);
+                  setOffering('');
+                  setStudent('');
+                }}
+              >
+                {b.name}
+              </button>
+            ))}
+          </div>
+          {!sessionBatches.length && <p>No batches match this selection.</p>}
         </section>
       ) : mode === 'timetable' ? (
         <>
@@ -381,6 +516,10 @@ export function AcademicHierarchy({
                 data={data}
                 index={i}
                 onSelect={() => {
+                  if (mode === 'subjects') {
+                    onSubjectSelect?.(o);
+                    return;
+                  }
                   setOffering(o.id);
                   setStudent('');
                 }}

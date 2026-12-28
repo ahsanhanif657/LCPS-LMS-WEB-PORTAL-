@@ -108,23 +108,58 @@ export async function context(loadData = true, allowPasswordChange = false) {
   actual.accessConfig = rolePrivileges;
   const owner = await stmt("SELECT value FROM settings WHERE key='owner'").first<Row>();
   const isOwner = actual.id === owner?.value;
+  const ownerStudentReady = isOwner
+    ? !!(
+        await stmt(
+          `SELECT 1
+           FROM users u
+           JOIN userRoles r ON r.userId=u.id AND r.role='STUDENT' AND r.active=1
+           JOIN studentProfiles sp ON sp.userId=u.id
+           JOIN departments d ON d.id=u.departmentId AND d.active!=0
+           JOIN programs p ON p.id=u.programId AND p.departmentId=u.departmentId AND p.active!=0
+           JOIN sessions s ON s.id=u.sessionId AND s.active!=0
+           JOIN batches b ON b.id=u.batchId AND b.departmentId=u.departmentId
+             AND b.programId=u.programId AND b.sessionId=u.sessionId AND b.active!=0
+           WHERE u.id=? AND u.departmentId IS NOT NULL AND u.programId IS NOT NULL
+             AND u.sessionId IS NOT NULL AND u.batchId IS NOT NULL
+           LIMIT 1`,
+          [actual.id],
+        ).first()
+      )
+    : false;
   const institutionalRoles = isOwner
-    ? ['STUDENT']
+    ? ['SUPER_ADMIN', ...(ownerStudentReady ? ['STUDENT'] : [])]
     : (
         await stmt(
           'SELECT role FROM userRoles WHERE userId=? AND active=1 ORDER BY role',
           [actual.id],
         ).all<{ role: string }>()
       ).results.map((membership) => membership.role);
+  const ownerActiveRole =
+    isOwner &&
+    ['SUPER_ADMIN', 'STUDENT'].includes(found?.activeRole as string) &&
+    (found?.activeRole !== 'STUDENT' || ownerStudentReady)
+      ? (found?.activeRole as string)
+      : isOwner
+        ? 'SUPER_ADMIN'
+        : '';
   const institutionalRole = isOwner
-    ? 'STUDENT'
+    ? ownerActiveRole === 'STUDENT'
+      ? 'STUDENT'
+      : 'SUPER_ADMIN'
     : institutionalRoles.includes(found?.activeRole as string)
       ? (found?.activeRole as string)
       : institutionalRoles.includes(actual.role)
         ? actual.role
         : institutionalRoles[0] || actual.role;
+  const effectiveDataPrincipal: Row = {
+    ...actual,
+    role: isOwner
+      ? ownerActiveRole
+      : institutionalRole,
+  };
   const data: Data = {};
-  const loaded = loadData ? await db().batch(dataQueries(actual)) : [];
+  const loaded = loadData ? await db().batch(dataQueries(effectiveDataPrincipal)) : [];
   tables.forEach((t, i) => {
     data[t] = loadData ? (loaded[i].results as Row[]) : [];
   });
@@ -148,10 +183,24 @@ export async function context(loadData = true, allowPasswordChange = false) {
       a.score = score;
     }
   }
+  const institutionalView = isOwner && ownerActiveRole === 'STUDENT';
+  if (institutionalView)
+    data.users = (data.users || []).map((record) =>
+      record.id === actual.id
+        ? {
+            ...record,
+            role: 'STUDENT',
+            departmentId: actual.departmentId,
+            programId: actual.programId,
+            sessionId: actual.sessionId,
+            batchId: actual.batchId,
+          }
+        : record,
+    );
   const user: Row = {
     ...actual,
-    role: isOwner ? actual.role : institutionalRole,
-    systemPrincipal: isOwner,
+    role: isOwner ? ownerActiveRole : institutionalRole,
+    systemPrincipal: isOwner && ownerActiveRole === 'SUPER_ADMIN',
     institutionalRole: isOwner ? 'STUDENT' : institutionalRole,
   };
   user.accessConfig = rolePrivileges;
@@ -162,7 +211,7 @@ export async function context(loadData = true, allowPasswordChange = false) {
     user,
     institutionalRoles,
     institutionalRole,
-    systemPrincipal: isOwner,
+    systemPrincipal: isOwner && ownerActiveRole === 'SUPER_ADMIN',
     data,
     rolePrivileges,
     sessionHash: session ? await digest(session) : '',
@@ -1564,6 +1613,58 @@ async function discussionAction(c: Context, body: Row) {
 export async function action(c: Context, body: Row) {
   const u = c.user,
     d = c.data;
+  if (body.action === 'ownerStudentEnrollment') {
+    assert(c.isOwner, 'Only the protected owner account can use owner Student enrollment.', 403);
+    const record = body.record || {};
+    const departmentId = String(record.departmentId || '');
+    const programId = String(record.programId || '');
+    const sessionId = String(record.sessionId || '');
+    const batchId = String(record.batchId || '');
+    const identifier = String(record.identifier || '').trim();
+    const department = d.departments.find((item) => item.id === departmentId);
+    const program = d.programs.find((item) => item.id === programId);
+    const session = d.sessions.find((item) => item.id === sessionId);
+    const batch = d.batches.find((item) => item.id === batchId);
+    assert(department && department.active !== 0, 'Choose an active department.', 400);
+    assert(program && program.active !== 0 && program.departmentId === departmentId, 'Choose a valid program.', 400);
+    assert(session && session.active !== 0, 'Choose an active academic session.', 400);
+    assert(
+      batch &&
+        batch.active !== 0 &&
+        batch.departmentId === departmentId &&
+        batch.programId === programId &&
+        batch.sessionId === sessionId,
+      'Student department, program, session and batch do not match.',
+      400,
+    );
+    assert(identifier.length >= 2, 'Enter a Student registration number.', 400);
+    await db().batch([
+      stmt(
+        'UPDATE users SET departmentId=?,programId=?,sessionId=?,batchId=?,identifier=? WHERE id=?',
+        [departmentId, programId, sessionId, batchId, identifier, c.actual.id],
+      ),
+      stmt(
+        `INSERT INTO studentProfiles(userId,role,departmentId,programId,sessionId,batchId,studentIdentifier)
+         VALUES(?,?,?,?,?,?,?)
+         ON CONFLICT(userId) DO UPDATE SET role='STUDENT',departmentId=excluded.departmentId,programId=excluded.programId,sessionId=excluded.sessionId,batchId=excluded.batchId,studentIdentifier=excluded.studentIdentifier`,
+        [c.actual.id, 'STUDENT', departmentId, programId, sessionId, batchId, identifier],
+      ),
+      stmt(
+        'INSERT INTO userRoles(userId,role,active,grantedBy,grantedAt,revokedAt) VALUES(?,\'STUDENT\',1,?, ?,NULL) ON CONFLICT(userId,role) DO UPDATE SET active=1,revokedAt=NULL',
+        [c.actual.id, c.actual.id, new Date().toISOString()],
+      ),
+      ...d.offerings
+        .filter((offering) => offering.batchId === batchId && offering.active !== 0)
+        .map((offering) =>
+          stmt(
+            'INSERT INTO enrollments(id,studentId,offeringId,active) VALUES(?,?,?,1) ON CONFLICT(studentId,offeringId) DO UPDATE SET active=1',
+            [uid(), c.actual.id, offering.id],
+          ),
+        ),
+      auditStmt(c.user, 'update', 'owner-student-enrollment', c.actual.id),
+    ]);
+    return { ok: true };
+  }
   if (body.action === 'suggestUserIdentifier') {
     assert(permitted(u, 'users', c.rolePrivileges), 'User management access is disabled.');
     const record = {

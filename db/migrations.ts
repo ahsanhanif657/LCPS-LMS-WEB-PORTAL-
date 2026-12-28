@@ -452,3 +452,25 @@ supplementalMigrations.push({
      ON CONFLICT("key") DO UPDATE SET "value"='complete'`,
   ],
 });
+
+supplementalMigrations.push({
+  name: '0018_owner_dual_portal_sessions.sql',
+  statements: [
+    'DROP TRIGGER IF EXISTS "login_sessions_active_role_insert_guard"',
+    'DROP TRIGGER IF EXISTS "login_sessions_active_role_update_guard"',
+    `CREATE TRIGGER "login_sessions_active_role_insert_guard" BEFORE INSERT ON "loginSessions"
+     WHEN NEW.activeRole IS NOT NULL AND NOT (
+       (NEW.userId=(SELECT value FROM settings WHERE key='owner') AND NEW.activeRole IN ('SUPER_ADMIN','STUDENT'))
+       OR EXISTS (SELECT 1 FROM userRoles r WHERE r.userId=NEW.userId AND r.role=NEW.activeRole AND r.active=1)
+     )
+     BEGIN SELECT RAISE(ABORT,'Active role is not an active institutional or system portal.'); END`,
+    `CREATE TRIGGER "login_sessions_active_role_update_guard" BEFORE UPDATE OF "activeRole" ON "loginSessions"
+     WHEN NEW.activeRole IS NOT NULL AND NOT (
+       (NEW.userId=(SELECT value FROM settings WHERE key='owner') AND NEW.activeRole IN ('SUPER_ADMIN','STUDENT'))
+       OR EXISTS (SELECT 1 FROM userRoles r WHERE r.userId=NEW.userId AND r.role=NEW.activeRole AND r.active=1)
+     )
+     BEGIN SELECT RAISE(ABORT,'Active role is not an active institutional or system portal.'); END`,
+    `INSERT INTO "settings" ("key","value") VALUES ('owner_dual_portal_sessions_0018','complete')
+     ON CONFLICT("key") DO UPDATE SET "value"='complete'`,
+  ],
+});
