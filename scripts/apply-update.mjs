@@ -83,11 +83,14 @@ try {
     `Updated ${files.length} source files. Existing environment, database, uploads and accounts were not replaced.`,
   );
   console.log('Previous source files saved OUTSIDE your project: ' + backup);
-  console.log('Open your EXISTING project in VS Code, then run:');
-  console.log('npm.cmd run build\nnpm.cmd run start');
   console.log(
-    'This update adds database fields and a timetable activities table. Back up your database and follow START_UPDATE_HERE.md before starting the updated portal.',
+    'Open your EXISTING project in VS Code and verify with an isolated local/test database:',
   );
+  console.log('npm.cmd run typecheck\nnpm.cmd test\nnpm.cmd run build');
+  console.log(
+    'This patch changes source files only. It does not copy or modify your database, environment files, uploads, or deployed site.',
+  );
+  console.log('Read START_UPDATE_HERE.md and PATCH_NOTES.md before local verification.');
 } catch (error) {
   console.error('Update stopped: ' + error.message);
   process.exitCode = 1;

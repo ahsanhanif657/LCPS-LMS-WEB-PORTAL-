@@ -83,8 +83,7 @@ export function scopedData(u: Row, d: Data, config?: RolePrivilegesConfig): Data
   const os = d.offerings.filter((o) => offeringAllowed(u, o, d));
   const ids = new Set(os.map((o) => o.id));
   const discussionOfferings = d.offerings.filter((offering) => {
-    if (u.role === 'TEACHER')
-      return offering.teacherId === u.id || offering.coTeacherId === u.id;
+    if (u.role === 'TEACHER') return offering.teacherId === u.id || offering.coTeacherId === u.id;
     if (u.role === 'STUDENT')
       return (
         offering.active !== 0 &&
@@ -189,7 +188,9 @@ export function scopedData(u: Row, d: Data, config?: RolePrivilegesConfig): Data
     ? (d.discussionThreads || []).filter((thread) => discussionOfferingIds.has(thread.offeringId))
     : [];
   const visibleThreadIds = new Set(out.discussionThreads.map((thread) => thread.id));
-  out.discussionPosts = (d.discussionPosts || []).filter((post) => visibleThreadIds.has(post.threadId));
+  out.discussionPosts = (d.discussionPosts || []).filter((post) =>
+    visibleThreadIds.has(post.threadId),
+  );
   out.enrollments = enrollments;
   out.departments = d.departments.filter(
     (x) =>
@@ -390,9 +391,7 @@ export function scopedData(u: Row, d: Data, config?: RolePrivilegesConfig): Data
     out.progress = out.progress.filter((r) => out.materials.some((a) => a.id === r.materialId));
   }
   out.audit =
-    u.role === 'SUPER_ADMIN' && u.systemPrincipal === true
-      ? d.audit.slice(-150).reverse()
-      : [];
+    u.role === 'SUPER_ADMIN' && u.systemPrincipal === true ? d.audit.slice(-150).reverse() : [];
   for (const key of [
     'attendance',
     'assignments',

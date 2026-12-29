@@ -106,7 +106,9 @@ export async function POST(req: NextRequest) {
     const valid = await verifyPassword(body.password, user?.hash || dummy);
     if (!user || !roles.includes(user.role) || !valid)
       throw new AppError('Invalid username or password.', 401);
-    const owner = await stmt("SELECT value FROM settings WHERE key='owner'").first<{ value: string }>();
+    const owner = await stmt("SELECT value FROM settings WHERE key='owner'").first<{
+      value: string;
+    }>();
     let activeRole = user.role;
     if (owner?.value === user.id) activeRole = 'SUPER_ADMIN';
     else {

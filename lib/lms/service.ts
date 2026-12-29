@@ -89,10 +89,10 @@ export async function context(loadData = true, allowPasswordChange = false) {
   const jar = await cookies();
   const session = jar.get('lcps_session')?.value;
   const found = session
-    ? await stmt('SELECT userId,remindersSeen,activeRole FROM loginSessions WHERE tokenHash=? AND expires>?', [
-        await digest(session),
-        Date.now(),
-      ]).first<Row>()
+    ? await stmt(
+        'SELECT userId,remindersSeen,activeRole FROM loginSessions WHERE tokenHash=? AND expires>?',
+        [await digest(session), Date.now()],
+      ).first<Row>()
     : null;
   const actual = found
     ? await stmt('SELECT * FROM users WHERE id=? AND active=1 AND demo=0', [
@@ -109,9 +109,8 @@ export async function context(loadData = true, allowPasswordChange = false) {
   const owner = await stmt("SELECT value FROM settings WHERE key='owner'").first<Row>();
   const isOwner = actual.id === owner?.value;
   const ownerStudentReady = isOwner
-    ? !!(
-        await stmt(
-          `SELECT 1
+    ? !!(await stmt(
+        `SELECT 1
            FROM users u
            JOIN userRoles r ON r.userId=u.id AND r.role='STUDENT' AND r.active=1
            JOIN studentProfiles sp ON sp.userId=u.id
@@ -123,17 +122,15 @@ export async function context(loadData = true, allowPasswordChange = false) {
            WHERE u.id=? AND u.departmentId IS NOT NULL AND u.programId IS NOT NULL
              AND u.sessionId IS NOT NULL AND u.batchId IS NOT NULL
            LIMIT 1`,
-          [actual.id],
-        ).first()
-      )
+        [actual.id],
+      ).first())
     : false;
   const institutionalRoles = isOwner
     ? ['SUPER_ADMIN', ...(ownerStudentReady ? ['STUDENT'] : [])]
     : (
-        await stmt(
-          'SELECT role FROM userRoles WHERE userId=? AND active=1 ORDER BY role',
-          [actual.id],
-        ).all<{ role: string }>()
+        await stmt('SELECT role FROM userRoles WHERE userId=? AND active=1 ORDER BY role', [
+          actual.id,
+        ]).all<{ role: string }>()
       ).results.map((membership) => membership.role);
   const ownerActiveRole =
     isOwner &&
@@ -154,9 +151,7 @@ export async function context(loadData = true, allowPasswordChange = false) {
         : institutionalRoles[0] || actual.role;
   const effectiveDataPrincipal: Row = {
     ...actual,
-    role: isOwner
-      ? ownerActiveRole
-      : institutionalRole,
+    role: isOwner ? ownerActiveRole : institutionalRole,
     systemPrincipal: isOwner && ownerActiveRole === 'SUPER_ADMIN',
   };
   const data: Data = {};
@@ -951,10 +946,11 @@ export async function save(c: Context, t: string, input: Row) {
     ) {
       if (previous)
         extra.push(
-          stmt(
-            "UPDATE userRoles SET active=0,revokedAt=? WHERE userId=? AND role=?",
-            [new Date().toISOString(), r.id, previous.role],
-          ),
+          stmt('UPDATE userRoles SET active=0,revokedAt=? WHERE userId=? AND role=?', [
+            new Date().toISOString(),
+            r.id,
+            previous.role,
+          ]),
         );
       extra.push(
         stmt(
@@ -1365,17 +1361,17 @@ export async function remove(c: Context, t: string, id: string) {
       'hodScopes',
       'tasks',
       'announcements',
-    ])
-      writes.push(
-        stmt(
-          table === 'attendance'
-            ? 'DELETE FROM attendance WHERE studentId=? OR recordedBy=?'
-            : table === 'announcements'
-              ? 'DELETE FROM announcements WHERE authorId=?'
-              : `DELETE FROM "${table}" WHERE ${table === 'results' || table === 'enrollments' ? 'studentId' : table === 'hodScopes' ? 'userId' : table === 'tasks' ? 'userId' : 'studentId'}=?`,
-          table === 'attendance' ? [userId, userId] : [userId],
-        ),
-      );
+    ]) {
+      const ownerColumn = table === 'hodScopes' || table === 'tasks' ? 'userId' : 'studentId';
+      const deleteSql =
+        table === 'attendance'
+          ? 'DELETE FROM attendance WHERE studentId=? OR recordedBy=?'
+          : table === 'announcements'
+            ? 'DELETE FROM announcements WHERE authorId=?'
+            : `DELETE FROM "${table}" WHERE ${ownerColumn}=?`;
+
+      writes.push(stmt(deleteSql, table === 'attendance' ? [userId, userId] : [userId]));
+    }
     const ownedFiles = (
       await stmt('SELECT id FROM files WHERE ownerId=?', [userId]).all<Row>()
     ).results.map((f) => f.id);
@@ -1573,7 +1569,11 @@ async function discussionAction(c: Context, body: Row) {
     assert(thread, 'Discussion not found.', 404);
     const offering = allowedOffering(thread!.offeringId);
     assert(canModerate(offering), 'Only the subject teacher can moderate this discussion.');
-    assert(typeof body.pinned === 'boolean' && typeof body.locked === 'boolean', 'Invalid moderation settings.', 400);
+    assert(
+      typeof body.pinned === 'boolean' && typeof body.locked === 'boolean',
+      'Invalid moderation settings.',
+      400,
+    );
     await db().batch([
       stmt('UPDATE discussionThreads SET pinned=?,locked=?,updatedAt=? WHERE id=?', [
         body.pinned ? 1 : 0,
@@ -1589,7 +1589,10 @@ async function discussionAction(c: Context, body: Row) {
     const thread = allowedThread(String(body.threadId || ''));
     assert(thread, 'Discussion not found.', 404);
     const offering = allowedOffering(thread!.offeringId);
-    assert(thread!.authorId === u.id || canModerate(offering), 'You cannot remove this discussion.');
+    assert(
+      thread!.authorId === u.id || canModerate(offering),
+      'You cannot remove this discussion.',
+    );
     await db().batch([
       stmt('DELETE FROM discussionThreads WHERE id=?', [thread!.id]),
       auditStmt(u, 'delete', 'discussionThreads', thread!.id),
@@ -1607,7 +1610,10 @@ async function discussionAction(c: Context, body: Row) {
     assert(post!.authorId === u.id || canModerate(offering), 'You cannot remove this reply.');
     await db().batch([
       stmt('DELETE FROM discussionPosts WHERE id=?', [post!.id]),
-      stmt('UPDATE discussionThreads SET updatedAt=? WHERE id=?', [new Date().toISOString(), thread!.id]),
+      stmt('UPDATE discussionThreads SET updatedAt=? WHERE id=?', [
+        new Date().toISOString(),
+        thread!.id,
+      ]),
       auditStmt(u, 'delete-reply', 'discussionThreads', thread!.id),
     ]);
     return { id: post!.id };
@@ -1630,7 +1636,11 @@ export async function action(c: Context, body: Row) {
     const session = d.sessions.find((item) => item.id === sessionId);
     const batch = d.batches.find((item) => item.id === batchId);
     assert(department && department.active !== 0, 'Choose an active department.', 400);
-    assert(program && program.active !== 0 && program.departmentId === departmentId, 'Choose a valid program.', 400);
+    assert(
+      program && program.active !== 0 && program.departmentId === departmentId,
+      'Choose a valid program.',
+      400,
+    );
     assert(session && session.active !== 0, 'Choose an active academic session.', 400);
     assert(
       batch &&
@@ -1648,14 +1658,24 @@ export async function action(c: Context, body: Row) {
         [departmentId, programId, sessionId, batchId, identifier, c.actual.id],
       ),
       stmt(
-        `INSERT INTO studentProfiles(userId,role,departmentId,programId,sessionId,batchId,studentIdentifier)
-         VALUES(?,?,?,?,?,?,?)
-         ON CONFLICT(userId) DO UPDATE SET role='STUDENT',departmentId=excluded.departmentId,programId=excluded.programId,sessionId=excluded.sessionId,batchId=excluded.batchId,studentIdentifier=excluded.studentIdentifier`,
-        [c.actual.id, 'STUDENT', departmentId, programId, sessionId, batchId, identifier],
+        "INSERT INTO userRoles(userId,role,active,grantedBy,grantedAt,revokedAt) VALUES(?,'STUDENT',1,?, ?,NULL) ON CONFLICT(userId,role) DO UPDATE SET active=1,revokedAt=NULL",
+        [c.actual.id, c.actual.id, new Date().toISOString()],
       ),
       stmt(
-        'INSERT INTO userRoles(userId,role,active,grantedBy,grantedAt,revokedAt) VALUES(?,\'STUDENT\',1,?, ?,NULL) ON CONFLICT(userId,role) DO UPDATE SET active=1,revokedAt=NULL',
-        [c.actual.id, c.actual.id, new Date().toISOString()],
+        `
+          INSERT INTO studentProfiles (
+            userId, role, departmentId, programId, sessionId, batchId, studentIdentifier
+          )
+          VALUES (?, ?, ?, ?, ?, ?, ?)
+          ON CONFLICT(userId) DO UPDATE SET
+            role = 'STUDENT',
+            departmentId = excluded.departmentId,
+            programId = excluded.programId,
+            sessionId = excluded.sessionId,
+            batchId = excluded.batchId,
+            studentIdentifier = excluded.studentIdentifier
+        `,
+        [c.actual.id, 'STUDENT', departmentId, programId, sessionId, batchId, identifier],
       ),
       ...d.offerings
         .filter((offering) => offering.batchId === batchId && offering.active !== 0)
@@ -1680,7 +1700,11 @@ export async function action(c: Context, body: Row) {
     };
     assert(roles.includes(record.role), 'Select a valid role.', 400);
     if (!permitted(u, 'senior_accounts', c.rolePrivileges))
-      assert(['STUDENT', 'TEACHER'].includes(record.role), 'Only an administrator can assign this role.', 403);
+      assert(
+        ['STUDENT', 'TEACHER'].includes(record.role),
+        'Only an administrator can assign this role.',
+        403,
+      );
     assert(accountManageAllowed(u, record), 'You cannot manage accounts for this department.', 403);
     if (['STUDENT', 'TEACHER', 'HOD'].includes(record.role) && !record.departmentId) return '';
     if (record.role === 'STUDENT') {
@@ -1691,14 +1715,17 @@ export async function action(c: Context, body: Row) {
       const program = d.programs.find((item) => item.id === programId);
       const session = d.sessions.find((item) => item.id === sessionId);
       assert(
-        program && session && program.departmentId === record.departmentId &&
+        program &&
+          session &&
+          program.departmentId === record.departmentId &&
           d.batches.some((item) => item.programId === programId && item.sessionId === sessionId),
         'Choose a program and session available for this department.',
         400,
       );
       if (batch)
         assert(
-          batch.programId === programId && batch.sessionId === sessionId &&
+          batch.programId === programId &&
+            batch.sessionId === sessionId &&
             batch.departmentId === record.departmentId,
           'Student program, session and batch do not match.',
           400,
@@ -1887,13 +1914,49 @@ export async function action(c: Context, body: Row) {
       u.role === 'STUDENT' ? [u.id, u.id] : u.role === 'TEACHER' ? [u.id, u.id] : [u.departmentId];
     const where =
       u.role === 'STUDENT'
-        ? 'EXISTS (SELECT 1 FROM enrollments e WHERE e.offeringId=o.id AND e.studentId=? AND e.active=1) OR EXISTS (SELECT 1 FROM attendance a WHERE a.offeringId=o.id AND a.studentId=?)'
+        ? `
+            EXISTS (
+              SELECT 1 FROM enrollments e
+              WHERE e.offeringId = o.id AND e.studentId = ? AND e.active = 1
+            )
+            OR EXISTS (
+              SELECT 1 FROM attendance a
+              WHERE a.offeringId = o.id AND a.studentId = ?
+            )
+          `
         : u.role === 'TEACHER'
           ? '(o.teacherId=? OR o.coTeacherId=?) AND (o.active=1 OR EXISTS (SELECT 1 FROM attendance a WHERE a.offeringId=o.id))'
           : 'b.departmentId=?';
     const offerings = (
       await stmt(
-        `SELECT o.id,o.subjectId,o.batchId,o.teacherId,o.coTeacherId,o.active,s.credits,(SELECT count(*) FROM enrollments e WHERE e.offeringId=o.id AND e.active=1) AS enrollmentCount,s.name AS subjectName,s.code AS subjectCode,b.name AS batchName,b.semester,p.name AS programName,se.name AS sessionName FROM offerings o JOIN subjects s ON s.id=o.subjectId JOIN batches b ON b.id=o.batchId JOIN programs p ON p.id=b.programId JOIN sessions se ON se.id=b.sessionId WHERE ${where} ORDER BY s.code,s.name,b.name,b.semester`,
+        `
+          SELECT
+            o.id,
+            o.subjectId,
+            o.batchId,
+            o.teacherId,
+            o.coTeacherId,
+            o.active,
+            s.credits,
+            (
+              SELECT COUNT(*)
+              FROM enrollments e
+              WHERE e.offeringId = o.id AND e.active = 1
+            ) AS enrollmentCount,
+            s.name AS subjectName,
+            s.code AS subjectCode,
+            b.name AS batchName,
+            b.semester,
+            p.name AS programName,
+            se.name AS sessionName
+          FROM offerings o
+          JOIN subjects s ON s.id = o.subjectId
+          JOIN batches b ON b.id = o.batchId
+          JOIN programs p ON p.id = b.programId
+          JOIN sessions se ON se.id = b.sessionId
+          WHERE ${where}
+          ORDER BY s.code, s.name, b.name, b.semester
+        `,
         values,
       ).all<Row>()
     ).results;
@@ -1911,7 +1974,22 @@ export async function action(c: Context, body: Row) {
     } else {
       students = (
         await stmt(
-          "SELECT u.id,u.name,u.identifier,u.role,u.active,u.avatar FROM users u WHERE u.role='STUDENT' AND (EXISTS (SELECT 1 FROM enrollments e WHERE e.offeringId=? AND e.studentId=u.id AND e.active=1) OR EXISTS (SELECT 1 FROM attendance a WHERE a.offeringId=? AND a.studentId=u.id)) ORDER BY u.name",
+          `
+            SELECT u.id, u.name, u.identifier, u.role, u.active, u.avatar
+            FROM users u
+            WHERE u.role = 'STUDENT'
+              AND (
+                EXISTS (
+                  SELECT 1 FROM enrollments e
+                  WHERE e.offeringId = ? AND e.studentId = u.id AND e.active = 1
+                )
+                OR EXISTS (
+                  SELECT 1 FROM attendance a
+                  WHERE a.offeringId = ? AND a.studentId = u.id
+                )
+              )
+            ORDER BY u.name
+          `,
           [offering.id, offering.id],
         ).all<Row>()
       ).results;
@@ -2042,7 +2120,17 @@ export async function action(c: Context, body: Row) {
     const writes = body.records.map((record: Row) => {
       const previous = existing.find((item) => item.studentId === record.studentId);
       return stmt(
-        'INSERT INTO attendance(id,offeringId,studentId,date,status,reason,recordedBy,remarks) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(offeringId,studentId,date) DO UPDATE SET status=excluded.status,reason=excluded.reason,recordedBy=excluded.recordedBy,remarks=excluded.remarks',
+        `
+          INSERT INTO attendance (
+            id, offeringId, studentId, date, status, reason, recordedBy, remarks
+          )
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+          ON CONFLICT(offeringId, studentId, date) DO UPDATE SET
+            status = excluded.status,
+            reason = excluded.reason,
+            recordedBy = excluded.recordedBy,
+            remarks = excluded.remarks
+        `,
         [
           previous?.id || uid(),
           offering.id,
@@ -2125,7 +2213,18 @@ export async function action(c: Context, body: Row) {
       assert(f?.ownerId === u.id, 'Invalid attachment.', 400);
     }
     const written = await stmt(
-      'INSERT INTO submissions(id,assignmentId,studentId,content,fileId,submittedAt) VALUES(?,?,?,?,?,?) ON CONFLICT(assignmentId,studentId) DO UPDATE SET content=excluded.content,fileId=excluded.fileId,submittedAt=excluded.submittedAt WHERE submissions.marks IS NULL RETURNING id',
+      `
+        INSERT INTO submissions (
+          id, assignmentId, studentId, content, fileId, submittedAt
+        )
+        VALUES (?, ?, ?, ?, ?, ?)
+        ON CONFLICT(assignmentId, studentId) DO UPDATE SET
+          content = excluded.content,
+          fileId = excluded.fileId,
+          submittedAt = excluded.submittedAt
+        WHERE submissions.marks IS NULL
+        RETURNING id
+      `,
       [old?.id || uid(), a.id, u.id, body.content, body.fileId || null, new Date().toISOString()],
     ).first();
     assert(written, 'This submission was graded before your update. Refresh the page.', 409);
@@ -2229,7 +2328,18 @@ export async function action(c: Context, body: Row) {
         );
       writes.push(
         stmt(
-          'INSERT INTO results(id,offeringId,studentId,title,marks,maxMarks,published,feedback,updatedBy) VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(offeringId,studentId,title) DO UPDATE SET marks=excluded.marks,maxMarks=excluded.maxMarks,published=excluded.published,feedback=excluded.feedback,updatedBy=excluded.updatedBy',
+          `
+            INSERT INTO results (
+              id, offeringId, studentId, title, marks, maxMarks, published, feedback, updatedBy
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(offeringId, studentId, title) DO UPDATE SET
+              marks = excluded.marks,
+              maxMarks = excluded.maxMarks,
+              published = excluded.published,
+              feedback = excluded.feedback,
+              updatedBy = excluded.updatedBy
+          `,
           [
             old?.id || uid(),
             offering.id,

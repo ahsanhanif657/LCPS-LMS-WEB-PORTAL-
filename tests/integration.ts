@@ -82,7 +82,9 @@ async function ctx(id = 'lcps-administrator') {
       ...c.data.users.find((u) => u.id === id)!,
       accessConfig: c.rolePrivileges,
       systemPrincipal:
-        id === 'lcps-administrator' ? c.systemPrincipal : c.data.users.find((u) => u.id === id)?.systemPrincipal,
+        id === 'lcps-administrator'
+          ? c.systemPrincipal
+          : c.data.users.find((u) => u.id === id)?.systemPrincipal,
     },
   };
 }
@@ -145,6 +147,7 @@ await test('multi-role foundation policy and additive backfill preserve legacy r
   assert.equal(isApprovedRoleSet(['SUPER_ADMIN', 'STUDENT']), false);
   assert.equal(isApprovedRoleSet(['TREASURER']), false);
   assert.equal(isApprovedRoleSet(['ADMIN', 'STUDENT', 'TEACHER']), true);
+  assert.equal(isApprovedRoleSet(['STUDENT', 'REGISTRAR']), false);
   assert.equal(isApprovedRoleSet(['STUDENT', 'STUDENT']), false);
   assert.equal(isApprovedRoleSet(['STUDENT', 'NOT_A_ROLE']), false);
 
@@ -370,6 +373,28 @@ await test('multi-role foundation policy and additive backfill preserve legacy r
       active: 1,
       grantedAt: '2026-01-01',
     }).run();
+    await insert('userRoles', {
+      userId: ids.admin,
+      role: 'STUDENT',
+      active: 1,
+      grantedAt: '2026-01-01',
+    }).run();
+    assert.equal(
+      (
+        await stmt('SELECT COUNT(*) AS count FROM userRoles WHERE userId=? AND active=1', [
+          ids.admin,
+        ]).first<Row>()
+      )?.count,
+      3,
+    );
+    await rejects(() =>
+      insert('userRoles', {
+        userId: ids.student,
+        role: 'REGISTRAR',
+        active: 1,
+        grantedAt: '2026-01-01',
+      }).run(),
+    );
     await rejects(() =>
       insert('userRoles', {
         userId: ids.treasurer,
@@ -422,6 +447,12 @@ await test('multi-role foundation policy and additive backfill preserve legacy r
       )?.revokedAt,
       '2026-02-01',
     );
+    await impersonate(ids.student);
+    const revokedRoleSwitch = await auth({ action: 'switchRole', role: 'TEACHER' });
+    assert.equal(revokedRoleSwitch.status, 403);
+    assert.equal((await context()).user.role, 'STUDENT');
+    await stmt('DELETE FROM loginSessions WHERE userId=?', [ids.student]).run();
+    await impersonate('lcps-administrator');
     assert.equal(
       (await stmt('SELECT role FROM users WHERE id=?', [ids.student]).first<Row>())?.role,
       'STUDENT',
@@ -480,7 +511,10 @@ await test('college owner remains Super Admin and alone grants Admin and Directo
   assert.equal(permitted({ role: 'SUPER_ADMIN', systemPrincipal: false }, 'manage_access'), false);
   assert.equal(permitted({ role: 'SUPER_ADMIN' }, 'manage_access'), false);
   assert.equal(permitted({ role: 'STUDENT', systemPrincipal: true }, 'manage_access'), false);
-  assert.deepEqual(scopedData({ role: 'SUPER_ADMIN', systemPrincipal: false } as any, owner.data).audit, []);
+  assert.deepEqual(
+    scopedData({ role: 'SUPER_ADMIN', systemPrincipal: false } as any, owner.data).audit,
+    [],
+  );
   assert.equal(scopedData(owner.user, owner.data).audit.length > 0, true);
   assert.equal(permitted({ role: 'ADMIN' }, 'materials'), true);
   assert.equal(permitted({ role: 'ADMIN' }, 'manage_access'), false);
@@ -3427,6 +3461,20 @@ await test('announcement deletion respects ownership and department', async () =
   assert(canDeleteAnnouncement((await ctx('hod_cs')).user, r, c.data));
   assert(!canDeleteAnnouncement((await ctx('hod_pharmd')).user, r, c.data));
   assert(canDeleteAnnouncement(c.user, r, c.data));
+  assert(
+    !canDeleteAnnouncement(
+      { id: 'delegated', role: 'SUPER_ADMIN', systemPrincipal: false },
+      r,
+      c.data,
+    ),
+  );
+  assert(
+    canDeleteAnnouncement(
+      { id: 'delegated-admin', role: 'ADMIN', systemPrincipal: false },
+      r,
+      c.data,
+    ),
+  );
 });
 await test('break and library activities validate conflicts and delete independently', async () => {
   const c = await ctx('hod_cs');
@@ -3628,6 +3676,85 @@ await test('college logo upload is admin-only and public delivery follows saved 
   const image = await GET(new Request('https://portal.test/api/branding/logo') as any);
   assert.equal(image.headers.get('content-type'), 'image/png');
   assert.equal((await image.arrayBuffer()).byteLength, bytes.length);
+});
+
+await test('college owner can use a separate Student identity without losing Super Admin', async () => {
+  const ownerId = 'lcps-administrator';
+  const owner = await context(true, true);
+  const userBefore = (await stmt(
+    'SELECT departmentId,programId,sessionId,batchId,identifier FROM users WHERE id=?',
+    [ownerId],
+  ).first<Row>())!;
+  const profileBefore = await stmt('SELECT * FROM studentProfiles WHERE userId=?', [
+    ownerId,
+  ]).first<Row>();
+  const membershipBefore = await stmt("SELECT * FROM userRoles WHERE userId=? AND role='STUDENT'", [
+    ownerId,
+  ]).first<Row>();
+  const enrollmentsBefore = (
+    await stmt('SELECT * FROM enrollments WHERE studentId=?', [ownerId]).all<Row>()
+  ).results;
+  const sessionBefore = await stmt('SELECT activeRole FROM loginSessions WHERE tokenHash=?', [
+    owner.sessionHash,
+  ]).first<Row>();
+
+  try {
+    await action(owner, {
+      action: 'ownerStudentEnrollment',
+      record: {
+        departmentId: 'cs',
+        programId: 'bscs',
+        sessionId: 's24',
+        batchId: 'cs4',
+        identifier: 'LCPS-OWNER-001',
+      },
+    });
+
+    assert.equal(
+      (await stmt('SELECT role FROM users WHERE id=?', [ownerId]).first<Row>())?.role,
+      'SUPER_ADMIN',
+    );
+    await stmt('UPDATE loginSessions SET activeRole=? WHERE tokenHash=?', [
+      'STUDENT',
+      owner.sessionHash,
+    ]).run();
+
+    const studentView = await context();
+    assert.equal(studentView.user.role, 'STUDENT');
+    assert.equal(studentView.systemPrincipal, false);
+    assert.equal(studentView.actual.role, 'SUPER_ADMIN');
+    assert.equal(studentView.data.users.find((record) => record.id === ownerId)?.role, 'STUDENT');
+    assert(
+      studentView.data.enrollments.some(
+        (enrollment) => enrollment.studentId === ownerId && enrollment.offeringId === 'off-mobile',
+      ),
+    );
+  } finally {
+    await stmt('UPDATE loginSessions SET activeRole=? WHERE tokenHash=?', [
+      sessionBefore?.activeRole ?? null,
+      owner.sessionHash,
+    ]).run();
+    await stmt(
+      'UPDATE users SET departmentId=?,programId=?,sessionId=?,batchId=?,identifier=? WHERE id=?',
+      [
+        userBefore.departmentId,
+        userBefore.programId,
+        userBefore.sessionId,
+        userBefore.batchId,
+        userBefore.identifier,
+        ownerId,
+      ],
+    ).run();
+    await stmt('DELETE FROM studentProfiles WHERE userId=?', [ownerId]).run();
+    if (profileBefore) await insert('studentProfiles', profileBefore).run();
+    await stmt("DELETE FROM userRoles WHERE userId=? AND role='STUDENT'", [ownerId]).run();
+    if (membershipBefore) await insert('userRoles', membershipBefore).run();
+    await stmt('DELETE FROM enrollments WHERE studentId=?', [ownerId]).run();
+    for (const enrollment of enrollmentsBefore) await insert('enrollments', enrollment).run();
+    await stmt("DELETE FROM audit WHERE actorId=? AND entity='owner-student-enrollment'", [
+      ownerId,
+    ]).run();
+  }
 });
 
 console.log(`Final total: ${passed} integration checks passed.`);

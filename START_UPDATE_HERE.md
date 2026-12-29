@@ -1,32 +1,58 @@
-# LCPS LMS — 16-feature update
+# LCPS LMS — backend repair patch
 
-This is a source update for your existing LCPS LMS, not a replacement database. Keep using the existing project and its environment settings. The update preserves the current blue design, roles, academic hierarchy and earlier attendance/results features except where the requested changes apply.
+This is an incremental source patch for the existing LCPS LMS repository. It is
+not a replacement project and does not contain or modify your hosted database,
+accounts, credentials, uploaded files, environment variables, or deployment.
 
 ## Apply on Windows
 
-1. Stop the running local server with Ctrl+C. Take a database backup/snapshot before this update. The updater's source backup does not include the hosted database or uploaded files.
-2. Extract this ZIP into a separate folder OUTSIDE your existing project.
-3. Double-click `APPLY_UPDATE.cmd`. Paste the existing folder path containing package.json, for example:
-   `C:\Users\Jerry096\Documents\MY PROJECTS\LCPS_LMS_Vercel_Ready`
-4. The helper copies only the files listed in UPDATED_FILES.json. It first backs up the previous versions into the sibling `LCPS_LMS_source_backups` folder. It does not replace `.env` files, databases, uploads, `.git`, or dependencies.
-5. Open a terminal in your EXISTING project. Use Node.js 24 (as before). No new production dependencies were added. If dependencies are missing, run `npm.cmd ci`.
-6. This update adds co-teacher/profile/actor columns, timetable activities and conflict guards. Apply the additive schema migration before starting:
-   - Local SQLite: `npm.cmd run db:migrate`
-   - Remote Turso: first create and verify a provider snapshot, then run `npm.cmd run db:migrate -- --remote-backup-confirmed`
-   Use the existing environment values; do not create a new database or run first-time setup.
-7. Run `npm.cmd run build`, then `npm.cmd run start`. Check your existing login and the features below on the local link before pushing to GitHub/Vercel.
+1. Keep your existing project and its current working link unchanged. Do not
+   deploy this patch or point it at the production Turso database yet.
+2. Extract this ZIP into a separate folder, outside your existing project.
+3. Double-click `APPLY_UPDATE.cmd` and paste the path to the existing project
+   folder (the folder containing `package.json`).
+4. The updater backs up every source file it will replace into the sibling
+   `LCPS_LMS_source_backups` folder before copying anything. It does not copy
+   `.env` files, database files, uploads, `.git`, or `node_modules`.
+5. Open the existing project in VS Code. Use the project's required Node.js 24
+   runtime, then run:
 
-The runtime also detects additive schema changes on first access. Do not rely on this instead of taking the database backup. The local SQLite migration creates a pre-schema snapshot when it changes an existing database. A source rollback alone does not undo a database migration.
+   ```powershell
+   npm.cmd ci
+   npm.cmd run typecheck
+   npm.cmd run format:check
+   npm.cmd test
+   npm.cmd run build
+   ```
 
-Existing passwords are not reset by this update. New accounts and accounts explicitly reset by an administrator still need to change their temporary password once. The Remember option retains the username; your browser can supply a saved password, but you must click Sign in. Logging out invalidates the current session.
+6. Verify using an isolated local/test database. Do not use the production
+   `TURSO_DATABASE_URL` for this verification. The app now refuses to perform
+   pending schema/data migrations against a remote Turso database during normal
+   startup. Remote migrations must be run separately with `npm.cmd run db:migrate
+-- --remote-backup-confirmed` only after a provider snapshot has been created
+   and verified.
+7. Do not push or deploy until the local verification results have been
+   reviewed and production migration status has been checked separately.
 
-## Where to use the new features
+## What this patch changes
 
-- Second teacher: Academic setup → teaching/subject assignments → Second teacher (optional). Leave blank for one teacher. Both teachers must belong to the subject's department; schedule conflicts are rejected.
-- Logo and social account labels: Admin → System settings. The logo is shared by login, portal and browser icon. Reload another open tab to pick up a changed logo.
-- Bulk student accounts: User management / Department accounts → Bulk import students. Choose the correct department/program/session/class, download the CSV template, fill it, upload, validate the preview, and create accounts. Download the created-account credentials before leaving the page.
-- CSV columns: name, username, identifier (roll number), email, phone, password. Blank passwords receive unique temporary passwords. Up to 500 rows per file, saved in groups of 10. Students are enrolled in the selected class's active subjects. Existing users are not overwritten. If the network fails, inspect saved users and download credentials before retrying; use the remaining rows only.
-- Timetable: select department/session/class → Add break / library activity. Delete entry removes just that class/activity. Existing attendance/results are not deleted.
-- My profile: bio, qualifications, HTTPS links and photo note. Click a profile picture to enlarge it.
+- Fixes announcement deletion so a `SUPER_ADMIN` role label alone does not
+  grant system-principal privileges. The real college owner remains authorized.
+- Applies pending local SQLite/libSQL schema and compatibility updates inside
+  one write transaction, with a schema re-check after acquiring the write lock.
+- Prevents normal application startup from silently migrating a remote Turso
+  database. The explicit migration script now uses a write transaction and
+  requires the remote-backup confirmation flag.
+- Improves readability of backend, database, security and test code using
+  consistent formatting and shorter wrapped expressions.
+- Adds regression coverage for the Super Admin principal boundary and the
+  approved three-role combination already supported by the role policy.
+- Documents the existing frontend, API, domain, database and security folders.
 
-See CHANGELOG_16_POINTS.md for every requested point and VERIFICATION.md for checks and limitations.
+## Frontend and live-site boundary
+
+No frontend page, React component, CSS file, layout, navigation, or visual asset
+is included in this repair patch. API route formatting is included, but API
+contracts and response shapes are not intentionally changed. No live URL is
+changed by applying source files locally. A deployment is a separate action and
+must wait for verification.
